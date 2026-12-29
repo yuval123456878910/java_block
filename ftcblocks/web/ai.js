@@ -1,42 +1,57 @@
 'use strict';
-// The assistant pane: a chat with Claude, which can look at the project and propose changes to it.
+// The AI pane. One tab runs Claude Code (term.js); the other is a chat with Claude through the API,
+// which can look at the project and propose changes to it.
 
 const Ai = {
   next: 0, run: 0, busy: false, account: null, cards: {}, bubble: null,
 
   async toggle() {
-    const pane = $('#ai');
-    pane.hidden = !pane.hidden;
-    $('#ai-open').setAttribute('aria-expanded', String(!pane.hidden));
+    if ($('#ai').hidden) return this.open();
+    $('#ai').hidden = $('#ai-split').hidden = true;
+    this.resized();
+  },
+
+  /** Shows the pane, on the given tab: 'code' or 'chat'. */
+  async open(tab) {
+    if (!$('#ai').childElementCount) this.build();
+    $('#ai').hidden = $('#ai-split').hidden = false;
+    this.tab = tab || this.tab;
+    if (this.tab !== 'code') this.setAccount((await api('ai_account')).account);
+    this.tab ||= this.account ? 'chat' : 'code';
+    for (const t of ['code', 'chat']) {
+      $(`#ai-tab-${t}`).setAttribute('aria-selected', String(t === this.tab));
+      $(`#ai-${t}`).hidden = t !== this.tab;
+    }
+    this.resized();
+    if (this.tab === 'code') Term.focus();
+    else (this.account ? $('#ai-text') : $('#ai-connect')).focus();
+  },
+
+  resized() {
+    $('#ai-open').setAttribute('aria-expanded', String(!$('#ai').hidden));
     Blockly.svgResize(ws);
     cm.refresh();
-    if (pane.hidden) return;
-    if (!pane.childElementCount) this.build();
-    this.setAccount((await api('ai_account')).account);
-    (this.account ? $('#ai-text') : $('#ai-connect')).focus();
   },
 
   build() {
     const text = el('textarea', {id: 'ai-text', rows: 3, placeholder: 'Ask about your code, or ask for a change', 'aria-label': 'Message to Claude',
       onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); guard(() => this.send()); } }});
+    const tab = (id, name) => el('button', {role: 'tab', id: 'ai-tab-' + id, 'aria-controls': 'ai-' + id, onclick: () => guard(() => this.open(id))}, name);
     $('#ai').replaceChildren(
-      el('h2', {}, 'AI assistant'),
-      el('div', {className: 'pane-tools'},
-        el('button', {onclick: () => guard(() => this.fresh())}, 'New chat'),
-        el('button', {onclick: () => guard(() => this.connect())}, 'Account…'),
-        el('button', {onclick: () => run('claudeCode'), title: 'Opens your Claude Code in a terminal window, in this project'}, 'Claude Code')),
+      el('h2', {}, 'AI'),
+      el('div', {className: 'pane-tools', role: 'tablist'}, tab('code', 'Claude Code'), tab('chat', 'API chat')),
+      el('div', {id: 'ai-code', role: 'tabpanel', 'aria-labelledby': 'ai-tab-code'}, Term.build()),
+      el('div', {id: 'ai-chat', role: 'tabpanel', 'aria-labelledby': 'ai-tab-chat', hidden: true},
       el('div', {id: 'ai-log', className: 'has-scrollbar', role: 'log'}),
       el('div', {id: 'ai-setup', hidden: true},
-        el('p', {}, 'Claude can explain your code, find mistakes and write changes. There are two ways to use it:'),
-        el('h3', {}, 'Claude Code'),
-        el('p', {}, 'For a Claude plan such as Pro or Max. Opens your Claude Code in its own window, in this project. What it changes shows up here.'),
-        el('button', {onclick: () => run('claudeCode')}, 'Open Claude Code'),
-        el('h3', {}, 'Assistant in this pane'),
-        el('p', {}, 'For a Claude Console account: an API key that Anthropic bills for what you use. A Claude plan does not work here.'),
-        el('button', {id: 'ai-connect', onclick: () => guard(() => this.connect())}, 'Connect with an API key…')),
+        el('p', {}, 'A chat with Claude that can explain your code, find mistakes and propose changes, which you accept or decline.'),
+        el('p', {}, 'It needs a Claude Console account: an API key that Anthropic bills for what you use. For a Claude plan such as Pro, use the Claude Code tab.'),
+        el('button', {id: 'ai-connect', className: 'default', onclick: () => guard(() => this.connect())}, 'Connect with an API key…')),
       el('div', {id: 'ai-form'}, text,
         el('div', {className: 'row'}, el('span', {id: 'ai-cost'}),
-          el('button', {id: 'ai-send', className: 'default', onclick: () => guard(() => (this.busy ? api('ai_stop') : this.send()))}, 'Send'))));
+          el('button', {onclick: () => guard(() => this.connect())}, 'Account…'),
+          el('button', {onclick: () => guard(() => this.fresh())}, 'New chat'),
+          el('button', {id: 'ai-send', className: 'default', onclick: () => guard(() => (this.busy ? api('ai_stop') : this.send()))}, 'Send')))));
     this.reset();
   },
 
@@ -66,7 +81,7 @@ const Ai = {
       el('p', {}, el('b', {}, 'With an API key: '), 'create one at platform.claude.com under API keys and paste it here. It is stored in the .ftcblocks folder in your home folder, not in your project.'),
       el('div', {className: 'form'}, el('label', {htmlFor: 'ai-key'}, 'API key'), key),
       el('p', {}, el('b', {}, 'With a sign-in: '), 'if you have Anthropic’s ant program, run ', el('code', {}, 'ant auth login'), ' in a terminal, then choose “Use my sign-in”.'),
-      el('p', {className: 'hint'}, 'Your questions and the project files Claude reads are sent to Anthropic. Usage is billed to the Console account; a Claude Pro plan does not cover it. For your Pro plan, use “Open Claude Code” instead.'),
+      el('p', {className: 'hint'}, 'Your questions and the project files Claude reads are sent to Anthropic. Usage is billed to the Console account; a Claude Pro plan does not cover it. For your Pro plan, use the Claude Code tab instead.'),
       error), [...buttons, ['Cancel', null]], 560);
     if (got) this.setAccount(got.account);
   },
@@ -87,9 +102,10 @@ const Ai = {
 
   /** After the page was reloaded: show the conversation that is still going on. */
   async resume() {
+    if (await Term.resume()) await this.open('code');
     const got = await api('ai_poll');
     if (!got.next) return;
-    await this.toggle();
+    await this.open('chat');
     for (const e of got.events) this.show(e, true);
     this.next = got.next;
     this.follow();

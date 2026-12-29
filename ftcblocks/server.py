@@ -15,7 +15,7 @@ from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, write_
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
-UNLOCKED = {"pick", "ai_poll", "ai_connect"}   # these wait for something, so must not hold the lock
+UNLOCKED = {"pick", "ai_poll", "ai_connect", "term_poll", "term_write"}   # these wait for something, so must not hold the lock
 
 
 class App:
@@ -24,7 +24,7 @@ class App:
     def __init__(self):
         self.project = None
         self.registry = convert.Registry()
-        self.chat = None
+        self.chat = self.term = None
         self.pick_folder = None   # set by the native window
         self.lock = threading.RLock()
 
@@ -70,6 +70,7 @@ class App:
     def api_open(self, path):
         self.project = Project(path)
         self.api_ai_new()
+        self.api_term_close()
         self._recent(str(self.project.root))
         self._reload_blocks()
         return dict(project=self.project.info(), **self.api_blocks())
@@ -184,8 +185,31 @@ class App:
 
     # ---- the assistant
 
-    def api_claude_code(self):
-        terminal.open_claude(self._need().root)
+    def api_term_open(self, rows, cols):
+        """Starts Claude Code, unless it is running already."""
+        if not (self.term and self.term.running):
+            self.term = terminal.open_claude(self._need().root, rows, cols)
+        return {}
+
+    def api_term_poll(self, after=0):
+        term = self.term
+        return term.poll(after) if term else dict(data="", next=0, running=False)
+
+    def api_term_write(self, text):
+        term = self.term
+        if term:
+            term.write(text)
+        return {}
+
+    def api_term_resize(self, rows, cols):
+        if self.term:
+            self.term.resize(rows, cols)
+        return {}
+
+    def api_term_close(self):
+        if self.term:
+            self.term.close()
+        self.term = None
         return {}
 
     def _chat(self):
@@ -247,6 +271,7 @@ class App:
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True   # answers leave at once; otherwise each key typed in the terminal takes 40 ms
 
     def log_message(self, *_):
         pass
@@ -258,8 +283,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except ConnectionError:   # the page was closed or reloaded while it waited
+            self.close_connection = True
 
     def _local(self):
         """Refuses requests that reached us through another host name (DNS rebinding)."""

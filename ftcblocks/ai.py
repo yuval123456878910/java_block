@@ -113,7 +113,7 @@ def explain(e):
     if isinstance(e, anthropic.APIConnectionError):
         return "Could not reach Claude. Check your internet connection."
     if isinstance(e, (anthropic.AnthropicError, TypeError)) and "authentication" in str(e).lower() or type(e).__name__ == "CredentialsError":
-        return "No Claude Console sign-in was found on this computer. A login in Claude Code does not count: for that, close this window and choose Open Claude Code."
+        return "No Claude Console sign-in was found on this computer. A login in Claude Code does not count: for that, use the Claude Code tab."
     return f"{type(e).__name__}: {e}"
 
 

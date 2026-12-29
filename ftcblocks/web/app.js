@@ -12,6 +12,7 @@ const S_ = {
   errors: [],
   tab: 'ftc',
   busy: Promise.resolve(),
+  ticks: 0,
 };
 let ws, cm;
 
@@ -350,6 +351,7 @@ async function loadFile(path, keepView) {
 /** Notices when Android Studio or git changes the open file. */
 async function watch() {
   await lookAtDisk();
+  if (Term.running && ++S_.ticks % 3 === 0) await lookForFiles().catch((e) => status(e.message, true));
   setTimeout(watch, 1500);
 }
 
@@ -452,6 +454,7 @@ async function openProject(path) {
   ws.clear();
   useProject(got);
   Ai.reset();
+  Term.reset();
   setTimeout(() => { S_.loading = false; });
   cm.setValue('');
   document.title = got.project.name + ' - FTC Blocks';
@@ -561,14 +564,14 @@ function drawWelcome() {
   const w = $('#welcome');
   w.hidden = !!S_.path;
   const p = S_.project;
-  w.replaceChildren(
+  w.replaceChildren(...[
     el('h1', {}, p ? p.name : 'Program your FTC robot with blocks and Java'),
     el('p', {}, p ? 'Choose a file on the left, or start a new one.' : 'Open the FtcRobotController folder you use in Android Studio. Everything you build with blocks is written to your Java files as you go.'),
     el('div', {className: 'links'}, p
       ? [el('button', {onclick: () => run('new')}, 'New Java file…'), el('button', {onclick: () => run('newConfig')}, 'New robot configuration…')]
       : el('button', {onclick: () => run('open')}, 'Open project…')),
     !p && S_.info.recent.length ? el('div', {className: 'recent'}, el('h2', {}, 'Recent projects'),
-      S_.info.recent.map((r) => el('button', {onclick: () => guard(() => openProject(r))}, r))) : null);
+      S_.info.recent.map((r) => el('button', {onclick: () => guard(() => openProject(r))}, r))) : null].filter(Boolean));
 }
 
 // ---------------------------------------------------------------- commands
@@ -604,12 +607,7 @@ const COMMANDS = {
   viewJava: () => layout('only-java'),
   combine: combineOpModes,
   assistant: () => Ai.toggle(),
-  claudeCode: async () => {
-    needProject();
-    await settle();
-    await api('claude_code');
-    status('Claude Code opens in its own window. Its changes appear here.');
-  },
+  claudeCode: () => Ai.open('code'),
   collapseClasses: () => {   // classes inside another class; a file's only class stays open
     ws.getAllBlocks(false).filter((b) => b.type === 'java_class' && b.getSurroundParent()?.type === 'java_class').forEach((b) => b.setCollapsed(true));
     goTop();
@@ -725,7 +723,7 @@ function setUp() {
   });
   $('#paused-go').onclick = () => { layout(''); cm.setCursor(S_.errors[0].line - 1, 0); cm.scrollIntoView(null, 100); cm.focus(); };
   document.addEventListener('keydown', (e) => {
-    if (!(e.ctrlKey || e.metaKey) || $('.shade')) return;
+    if (!(e.ctrlKey || e.metaKey) || $('.shade') || e.target.closest('#term')) return;
     const key = {s: 'save', o: 'open', f: 'find', i: 'assistant'}[e.key.toLowerCase()];
     if (!key || (key === 'find' && cm.hasFocus())) return;
     e.preventDefault();
@@ -740,6 +738,12 @@ function setUp() {
       $('#java-pane').style.flex = `1 1 ${100 - part * 100}%`;
       Blockly.svgResize(ws);
     };
+    bar.onpointerup = () => { bar.onpointermove = null; cm.refresh(); };
+  };
+  $('#ai-split').onpointerdown = (e) => {
+    const bar = e.currentTarget, edge = $('#ai').getBoundingClientRect().right;
+    bar.setPointerCapture(e.pointerId);
+    bar.onpointermove = (m) => { $('#ai').style.width = Math.max(280, Math.min(innerWidth * .65, edge - m.clientX)) + 'px'; Blockly.svgResize(ws); };
     bar.onpointerup = () => { bar.onpointermove = null; cm.refresh(); };
   };
   window.addEventListener('focus', () => lookForFiles().catch((e) => status(e.message, true)));

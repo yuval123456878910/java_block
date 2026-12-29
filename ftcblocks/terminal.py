@@ -1,18 +1,23 @@
-"""Opens the user's own Claude Code in a terminal window, in the project folder.
+"""Runs the user's own Claude Code in a terminal inside the window.
 
-It runs as installed, with the user's own login: this app never sees the login or the conversation.
+The program runs as installed, with the user's own login.  This app only passes on the keys that are
+typed and the text that comes back.
 """
 
+import atexit
+import base64
 import os
-import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 from .project import ProjectError
 
-LINUX = [("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"), ("xfce4-terminal", "-x"), ("xterm", "-e")]
+KEEP = 1_000_000   # bytes of output kept, to draw the screen again after the page was reloaded
 
 
 def find_claude():
@@ -21,22 +26,151 @@ def find_claude():
     return shutil.which("claude") or next((str(p) for p in (home / "claude.exe", home / "claude") if p.is_file()), None)
 
 
-def command(claude, folder):
-    """(command, extra Popen options) that opens a new terminal window."""
-    if sys.platform == "win32":
-        return [claude], dict(creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0x10))
-    if sys.platform == "darwin":
-        line = f"cd {shlex.quote(str(folder))} && {shlex.quote(claude)}".replace("\\", "\\\\").replace('"', '\\"')
-        return ["osascript", "-e", f'tell application "Terminal" to do script "{line}"', "-e", 'tell application "Terminal" to activate'], {}
-    for name, flag in LINUX:
-        if shutil.which(name):
-            return [name, flag, claude], dict(start_new_session=True)
-    raise ProjectError("No terminal program was found. Open one in the project folder and type: claude")
+def windows_command(program):
+    """(program, rest of the command line). Installed with npm, claude is a script that cmd has to run."""
+    if program.lower().endswith((".cmd", ".bat")):
+        return os.environ.get("COMSPEC", r"C:\Windows\System32\cmd.exe"), f' /d /s /c ""{program}""'
+    return program, None
 
 
-def open_claude(folder):
-    claude = find_claude()
-    if not claude:
+class WindowsPty:
+    def __init__(self, program, folder, env, rows, cols):
+        from winpty import PTY
+
+        self.pty = PTY(cols, rows)
+        app, rest = windows_command(program)
+        self.pty.spawn(app, cmdline=rest, cwd=str(folder), env="\0".join(f"{k}={v}" for k, v in env.items()) + "\0")
+
+    def read(self):
+        """Waits for output; b'' at the end."""
+        while True:
+            alive = self.pty.isalive()   # asked first, so that the last words of a program are not lost
+            try:
+                data = self.pty.read(blocking=False)
+            except Exception:   # winpty raises its own error when the program has ended
+                return b""
+            if data:
+                return data.encode("utf-8", "replace")
+            if not alive:
+                return b""
+            time.sleep(.01)
+
+    def write(self, text):
+        self.pty.write(text)
+
+    def resize(self, rows, cols):
+        self.pty.set_size(cols, rows)
+
+    def kill(self):
+        if self.pty.isalive() and self.pty.pid:
+            # The whole tree: with npm, claude runs below cmd.
+            subprocess.run(["taskkill", "/f", "/t", "/pid", str(self.pty.pid)], capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+class UnixPty:
+    # Makes the terminal the new program's own, so that Ctrl+C and resizing reach it.
+    START = "import fcntl, os, sys, termios; fcntl.ioctl(0, termios.TIOCSCTTY, 0); os.execv(sys.argv[1], sys.argv[1:])"
+
+    def __init__(self, program, folder, env, rows, cols):
+        self.fd, child = os.openpty()
+        self.resize(rows, cols)
+        try:
+            self.process = subprocess.Popen([sys.executable, "-c", self.START, program], stdin=child, stdout=child, stderr=child,
+                                            cwd=folder, env=env, start_new_session=True)
+        finally:
+            os.close(child)
+
+    def read(self):
+        try:
+            return os.read(self.fd, 65536)
+        except OSError:   # Linux reports the end as an error
+            return b""
+
+    def write(self, text):
+        data = text.encode()
+        while data:
+            data = data[os.write(self.fd, data):]
+
+    def resize(self, rows, cols):
+        import fcntl
+        import struct
+        import termios
+
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+    def kill(self):
+        if self.process.poll() is None:
+            os.killpg(self.process.pid, signal.SIGHUP)
+            try:
+                self.process.wait(2)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.process.pid, signal.SIGKILL)
+                self.process.wait()
+
+
+class Terminal:
+    def __init__(self, program, folder, rows, cols):
+        env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+        env.update(TERM="xterm-256color", COLORTERM="truecolor")
+        try:
+            self.pty = (WindowsPty if os.name == "nt" else UnixPty)(program, folder, env, *self._size(rows, cols))
+        except ImportError:
+            raise ProjectError("The terminal part is not installed. Close FTC Blocks and start it again with run.bat.") from None
+        self.out, self.start = bytearray(), 0   # start: number of the first byte still kept
+        self.news = threading.Condition()
+        self.running = True
+        threading.Thread(target=self._read, daemon=True).start()
+        atexit.register(self.close)
+
+    @staticmethod
+    def _size(rows, cols):
+        return max(2, min(500, int(rows))), max(10, min(1000, int(cols)))
+
+    def _read(self):
+        while data := self.pty.read():
+            with self.news:
+                self.out += data
+                if len(self.out) > KEEP:
+                    cut = len(self.out) - KEEP // 2
+                    del self.out[:cut]
+                    self.start += cut
+                self.news.notify_all()
+        with self.news:
+            self.running = False
+            self.news.notify_all()
+
+    def poll(self, after, wait=20):
+        """Output from byte `after` on; waits until there is some."""
+        with self.news:
+            if self.running and self.start + len(self.out) <= after:
+                self.news.wait(wait)
+            end = self.start + len(self.out)
+            data = bytes(self.out[max(0, after - self.start):])
+            return dict(data=base64.b64encode(data).decode(), next=end, running=self.running)
+
+    def write(self, text):
+        if self.running:
+            try:
+                self.pty.write(text)
+            except Exception:   # it ended at this very moment
+                pass
+
+    def resize(self, rows, cols):
+        if self.running:
+            self.pty.resize(*self._size(rows, cols))
+
+    def close(self):
+        atexit.unregister(self.close)
+        if self.running:
+            try:
+                self.pty.kill()
+            except OSError:
+                pass
+
+
+def open_claude(folder, rows, cols):
+    program = find_claude()
+    if not program:
         raise ProjectError("Claude Code was not found on this computer. Install it from claude.com/claude-code, then start FTC Blocks again.")
-    cmd, options = command(claude, folder)
-    subprocess.Popen(cmd, cwd=folder, env={k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}, **options)
+    return Terminal(program, folder, rows, cols)

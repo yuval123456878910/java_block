@@ -7,6 +7,7 @@
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="vendor/7css/7.css">
 <link rel="stylesheet" href="vendor/codemirror/codemirror.css">
+<link rel="stylesheet" href="vendor/xterm/xterm.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -30,7 +31,7 @@
   </li>
   <li role="menuitem" tabindex="0" aria-haspopup="true">View
     <ul role="menu">
-      <li role="menuitem"><button data-do="assistant">AI assistant <span>Ctrl+I</span></button></li>
+      <li role="menuitem"><button data-do="assistant">AI pane <span>Ctrl+I</span></button></li>
       <li role="menuitem"><button data-do="claudeCode">Open Claude Code</button></li>
       <li role="menuitem"><button data-do="viewBoth">Blocks and Java</button></li>
       <li role="menuitem"><button data-do="viewBlocks">Blocks only</button></li>
@@ -78,6 +79,7 @@
     <article role="tabpanel" id="view-config" aria-labelledby="tab-config" hidden></article>
   </section>
 
+  <div id="ai-split" role="separator" aria-label="Resize the AI pane" hidden></div>
   <aside class="pane" id="ai" aria-label="AI assistant" hidden></aside>
 </main>
 
@@ -96,10 +98,13 @@
 <script src="vendor/codemirror/matchbrackets.js"></script>
 <script src="vendor/codemirror/closebrackets.js"></script>
 <script src="vendor/codemirror/active-line.js"></script>
+<script src="vendor/xterm/xterm.js"></script>
+<script src="vendor/xterm/addon-fit.js"></script>
 <script src="ui.js"></script>
 <script src="blocks.js"></script>
 <script src="config.js"></script>
 <script src="custom.js"></script>
+<script src="term.js"></script>
 <script src="ai.js"></script>
 <script src="app.js"></script>
 </body>
