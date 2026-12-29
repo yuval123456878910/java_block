@@ -31,7 +31,8 @@ def main():
         except ImportError:
             print("pywebview is not installed, using the web browser instead.")
         else:
-            win = webview.create_window("FTC Blocks", url, width=1400, height=860, min_size=(900, 560))
+            win = webview.create_window("FTC Blocks", url, width=1400, height=860, min_size=(900, 560),
+                                        background_color="#1B222B" if app.dark else "#FFFFFF")
 
             def pick():
                 kind = webview.FileDialog.FOLDER if hasattr(webview, "FileDialog") else webview.FOLDER_DIALOG

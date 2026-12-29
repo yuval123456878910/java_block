@@ -28,6 +28,19 @@ class App:
         self.pick_folder = None   # set by the native window
         self.lock = threading.RLock()
 
+    # ---- looks
+
+    @property
+    def dark(self):
+        try:
+            return json.loads((HOME / "settings.json").read_text("utf-8")).get("dark") is True
+        except (OSError, ValueError, AttributeError):
+            return False
+
+    def api_dark(self, on):
+        write_atomic(HOME / "settings.json", json.dumps(dict(dark=bool(on))).encode())
+        return {}
+
     # ---- project
 
     def _need(self):
@@ -307,7 +320,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         ctype = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml"}.get(
             p.suffix) or mimetypes.guess_type(p.name)[0] or "application/octet-stream"
-        self._send(200, p.read_bytes(), ctype + ("; charset=utf-8" if ctype.startswith("text") else ""))
+        body = p.read_bytes()
+        if rel == "index.html" and self.server.app.dark:   # from the first moment, so that it does not flash white
+            body = body.replace(b"<html ", b'<html class="dark" ', 1)
+        self._send(200, body, ctype + ("; charset=utf-8" if ctype.startswith("text") else ""))
 
     def do_POST(self):
         if not self._local():

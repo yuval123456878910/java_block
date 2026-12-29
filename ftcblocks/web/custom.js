@@ -10,7 +10,7 @@ async function customDialog() {
 
   const draw = () => {
     list.replaceChildren(
-      ...blocks.map((b, i) => el('button', {type: 'button', 'aria-current': String(i === at), style: i === at ? 'background:#c1dbfc' : '', onclick: () => { at = i; draw(); }},
+      ...blocks.map((b, i) => el('button', {type: 'button', 'aria-current': String(i === at), onclick: () => { at = i; draw(); }},
         el('span', {className: 'chip', style: `background:${b.colour}`}), b.label || '(no text)')),
       el('button', {type: 'button', onclick: () => {
         blocks.push({label: 'shoot at %speed', java: 'shooter.shoot($speed);', shape: 'stmt', tab: 'My Blocks', colour: '#c2406b', slots: {}});

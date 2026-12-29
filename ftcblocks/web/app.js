@@ -615,6 +615,11 @@ const COMMANDS = {
   collapse: () => { ws.getAllBlocks(false).filter((b) => FOLDABLE.includes(b.type)).forEach((b) => b.setCollapsed(true)); goTop(); },
   expand: () => ws.getAllBlocks(false).forEach((b) => b.isCollapsed() && b.setCollapsed(false)),
   top: goTop,
+  dark: async () => {
+    const on = document.documentElement.classList.toggle('dark');
+    showDark();
+    await api('dark', {on});
+  },
   custom: () => { needProject(); return customDialog(); },
   find: async () => {
     const what = await askText('Find a block', 'Text on the block:', S_.find || '');
@@ -635,6 +640,8 @@ const COMMANDS = {
     el('p', {}, 'Right-click a block to add a comment, duplicate it or fold it. Loose blocks that are not inside the file block are not part of your code.'),
     el('p', {}, 'The first time a file is changed, the original is copied to the .ftcblocks/backups folder in your home folder.')), [['OK', true]], 520),
 };
+
+const showDark = () => { $('#dark-state').textContent = document.documentElement.classList.contains('dark') ? 'On' : 'Off'; };
 
 const run = (name) => guard(() => COMMANDS[name]());
 
@@ -671,6 +678,7 @@ function setUpZoom() {
 // ---------------------------------------------------------------- start
 
 function setUp() {
+  showDark();
   Blockly.dialog.setAlert((m, cb) => say('FTC Blocks', m).then(cb));
   Blockly.dialog.setConfirm((m, cb) => ask('FTC Blocks', m).then((v) => cb(!!v)));
   Blockly.dialog.setPrompt((m, v, cb) => askText('FTC Blocks', m, v).then(cb));

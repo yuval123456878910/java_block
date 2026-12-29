@@ -113,3 +113,15 @@ def test_server_refuses_strangers(demo):
     with pytest.raises(urllib.error.HTTPError):
         urllib.request.urlopen(base + "/../server.py", timeout=10)
     srv.shutdown()
+
+
+def test_dark_mode_is_remembered(tmp_path, monkeypatch):
+    monkeypatch.setattr("ftcblocks.server.HOME", tmp_path)
+    srv, url = serve(App())
+    page = lambda: urllib.request.urlopen(url.split("#")[0], timeout=10).read()
+    assert b'<html lang' in page()
+    App().api_dark(True)
+    assert b'<html class="dark" lang' in page()
+    (tmp_path / "settings.json").write_text("[broken")
+    assert b'<html lang' in page()
+    srv.shutdown()

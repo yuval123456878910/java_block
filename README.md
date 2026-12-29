@@ -30,6 +30,7 @@ browser instead. `--browser` does the same anywhere.
   points out duplicate names and ports, and blocks warn when they use a device that is not configured.
 - Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.
 - **File > Combine OpModes into one file** puts several OpModes in one Java file; the robot still lists each one.
+- **View > Dark mode** switches the whole window to dark colours, and is remembered.
 - **AI assistant** (`Ctrl+I`): ask Claude about your code or for a change. See below.
 - Missing FTC imports are added when a block needs them.
 
