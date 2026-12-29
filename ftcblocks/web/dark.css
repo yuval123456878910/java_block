@@ -28,7 +28,9 @@
 .dark ul[role=menubar] > [role=menuitem]:is(:focus, :focus-within, :hover) { background: #2f6fa8; }
 .dark ul[role=menu] { color: var(--text); }
 .dark ul[role=menu]::before { box-shadow: inset 1px 0 #0005, inset -1px 0 #ffffff14; }
-.dark #menu [role=menu] button span { color: var(--dim); }
+.dark .popup button:disabled, .dark .popup button:disabled span { color: #75818e; }
+.dark .popup [role=separator] { border-top-color: #fff2; }
+.dark :is(#menu [role=menu], .popup) button:not(:disabled) span { color: var(--dim); }
 .dark :is(input:not([type=color], [type=checkbox], [type=radio]), textarea) {
   background-color: #151b22; color: var(--text); border-color: #55647a #46546a #46546a #4c5a70;
 }

@@ -10,7 +10,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ai, combine, config, convert, specs, terminal
+from . import ai, combine, config, convert, refactor, specs, terminal
 from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, write_atomic
 
 WEB = Path(__file__).parent / "web"
@@ -185,6 +185,32 @@ class App:
         p.delete(path)
         return dict(project=p.info(), hardware=p.hardware())
 
+    def api_rename(self, path, text, new, name=None, kind=None, offset=None):
+        """Works out a rename. For a variable or method: the new text. For a class: the files it would change."""
+        p = self._need()
+        kind, node = refactor.target(text, offset, name, kind)
+        if kind == "class":
+            files, home = refactor.rename_class({**p.texts(), path: text}, node.text.decode(), new)
+            return dict(files=sorted(files), moves=bool(home))
+        others = {k: v for k, v in p.texts().items() if k != path}
+        out, places = refactor.rename_here(text, kind, node, new, others)
+        return dict(text=out, others=places)
+
+    def api_rename_class(self, name, new):
+        p = self._need()
+        moved, n = p.rename_class(name, new)
+        return dict(project=p.info(), moved=moved, message=f"Renamed “{name}” to “{new}” in {n} file{'s' if n > 1 else ''}")
+
+    def api_rename_file(self, path, new):
+        p = self._need()
+        moved = p.rename_file(path, new)
+        return dict(project=p.info(), moved=moved, message=f"Renamed to {next(iter(moved.values()), path).rsplit('/', 1)[-1]}")
+
+    def api_copy_file(self, path, new):
+        p = self._need()
+        rel = p.copy_file(path, new)
+        return dict(project=p.info(), path=rel, message=f"Made {rel.rsplit('/', 1)[-1]}")
+
     def api_stamp(self, path):
         return dict(stamp=self._need().stamp(path))
 
@@ -350,7 +376,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 with app.lock:
                     out = fn(**args)
-        except (ProjectError, combine.CombineError, ai.AiError, config.ConfigError, convert.TemplateError) as e:
+        except (ProjectError, combine.CombineError, refactor.RenameError, ai.AiError, config.ConfigError, convert.TemplateError) as e:
             code, out = 400, dict(error=str(e))
         except OSError as e:
             code, out = 400, dict(error=f"{e.strerror or e}: {e.filename or ''}".rstrip(": "))

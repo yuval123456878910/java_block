@@ -33,6 +33,8 @@ browser instead. `--browser` does the same anywhere.
 - **Hardware names fill themselves in.** Choose a device in a `set … to hardware … named …` block and its type and
   variable follow; a missing variable is declared for you. Names come from the robot configuration and from the
   project's other Java files.
+- **Right-click** the Java, a block or a file for cut, copy, paste, delete and **Rename** (`F2`). Renaming changes every use of
+  that variable, method or class, and leaves other things with the same name alone.
 - **Delete** a file with the ✕ next to it, and a block with the Delete key. Deleted files are kept in the backups folder.
 - **View > Dark mode** switches the whole window to dark colours, and is remembered.
 - **AI assistant** (`Ctrl+I`): ask Claude about your code or for a change. See below.
@@ -78,6 +80,7 @@ files Claude reads are sent to Anthropic; nothing is sent until you connect an a
 | `ftcblocks/convert.py` | Java to blocks (tree-sitter) and blocks to Java |
 | `ftcblocks/config.py` | Robot configuration XML, following the FTC SDK |
 | `ftcblocks/ai.py` | The assistant: talking to Claude, its tools, accepting and undoing changes |
+| `ftcblocks/refactor.py` | Renaming variables, methods and classes |
 | `ftcblocks/terminal.py` | The terminal that runs the user's own Claude Code |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |
 | `ftcblocks/project.py`, `server.py` | Files, and the local server behind the window |

@@ -21,6 +21,15 @@ h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--head); }
 #menu [role=menu] button { min-width: 0; width: 100%; text-align: left; font: inherit; }
 #menu [role=menu] button span { float: right; padding-left: 24px; color: #555; }
 
+/* right-click menus */
+ul.popup[role=menu] { position: fixed; display: block; visibility: visible; opacity: 1; z-index: 120; min-width: 210px; margin: 0; padding: 2px; list-style: none; }
+.popup button { width: 100%; min-width: 0; text-align: left; font: inherit; }
+.popup button span { float: right; padding-left: 24px; color: #555; }
+.popup button:disabled, .popup button:disabled span { color: #9a9a9a; }
+.popup button.at { background: var(--w7-li-bg-hl) !important; border-color: var(--w7-li-bd-hl) !important; }
+.popup [role=separator] { height: 0; margin: 3px 2px 3px 30px; border-top: 1px solid #0002; }
+.offscreen { position: fixed; left: -999px; }
+
 /* layout */
 main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .pane { background: #fff; border: 1px solid var(--line); display: flex; flex-direction: column; }

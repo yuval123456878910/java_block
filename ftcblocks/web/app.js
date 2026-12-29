@@ -32,7 +32,7 @@ function localize(state) {
     let names = [];
     if (arg.kind === 'name' && arg.sub !== 'any') {
       const types = Env.nameKinds[arg.sub].types;
-      names = declared(ws).filter((v) => types.includes(v.type)).map((v) => v.name);
+      names = usable(ws).filter((v) => types.includes(v.type)).map((v) => v.name);
     } else if (arg.kind === 'config') {
       names = Hw.known(ws).filter((d) => d.type === (state.fields.TYPE || 'WebcamName')).map((d) => d.name);
     }
@@ -84,7 +84,7 @@ function showPalette(tab) {
 }
 
 function variableBlocks() {
-  const names = [...new Set(declared(ws).map((v) => v.name))];
+  const names = [...new Set(usable(ws).map((v) => v.name))];
   const out = (S_.info.palette.variables || []).map(block);
   if (names.length) out.push(label('In this file'));
   for (const n of names) {
@@ -335,7 +335,6 @@ async function loadFile(path, keepView) {
   S_.seq++;
   Object.assign(S_, {path, stamp: got.stamp, saved: got.text, asked: null});
   Env.hardware = got.hardware;
-  Hw.touched.clear();
   $('#welcome').hidden = true;
   cm.operation(() => {
     if (keepView) setJava(got.text);
@@ -345,6 +344,7 @@ async function loadFile(path, keepView) {
   Blockly.svgResize(ws);
   if (got.block) (keepView ? updateBlocks(got.block) : showBlocks(got.block, false));
   else if (!keepView) { S_.loading = true; ws.clear(); ws.clearUndo(); setTimeout(() => { S_.loading = false; }); }
+  Hw.touched = new Set(ws.getAllBlocks(false).filter((b) => b.type === 'ftc_hw_set').map((b) => b.id));   // declared with the next change, if need be
   showErrors(got.errors, !got.block);
   $('#java-title').textContent = path.split('/').pop();
   $('#st-file').textContent = path;
@@ -416,9 +416,9 @@ function drawTree() {
   }
   const byName = (x, y) => x.localeCompare(y, undefined, {sensitivity: 'base', numeric: true});
   const file = (path) => el('li', {}, el('button', {
-    className: path.endsWith('.xml') ? 'xml' : '', title: path, 'aria-current': String(path === current),
+    className: path.endsWith('.xml') ? 'xml' : '', title: path, 'data-path': path, 'aria-current': String(path === current),
     onclick: () => guard(() => (path.endsWith('.xml') ? openConfig : openFile)(path)),
-    onkeydown: (e) => { if (e.key === 'Delete') guard(() => deleteFile(path)); },
+    onkeydown: (e) => { if (e.key === 'Delete') guard(() => deleteFile(path)); if (e.key === 'F2') { e.stopPropagation(); guard(() => renameFile(path)); } },
   }, path.split('/').pop()),
   el('button', {className: 'del', title: 'Delete', 'aria-label': `Delete ${path.split('/').pop()}`, onclick: () => guard(() => deleteFile(path))}, '✕'));
   const inside = (node, path) => el('ul', {},
@@ -654,6 +654,13 @@ const COMMANDS = {
     if (!(b instanceof Blockly.BlockSvg) || !b.isDeletable() || b.workspace !== ws) throw new Error('Click the block you want to delete first.');
     b.checkAndDelete();
   },
+  rename: () => {
+    const b = Blockly.common.getSelected() || (cm.hasFocus() ? null : ws.getBlockById(S_.selected));
+    const what = b instanceof Blockly.BlockSvg && b.workspace === ws && named(b);
+    if (what) return rename(what);
+    if (!S_.path) throw new Error('Open a file first.');
+    return renameAt(cm.getCursor());
+  },
   undo: () => (cm.hasFocus() ? cm.undo() : ws.undo(false)),
   redo: () => (cm.hasFocus() ? cm.redo() : ws.undo(true)),
   viewBoth: () => layout(''),
@@ -784,7 +791,13 @@ function setUp() {
     else { Cfg.draw(); showView('config'); }
   });
   $('#paused-go').onclick = () => { layout(''); cm.setCursor(S_.errors[0].line - 1, 0); cm.scrollIntoView(null, 100); cm.focus(); };
+  setUpMenus();
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'F2' && !$('.shade') && !e.target.closest('#term') && (cm.hasFocus() || !e.target.matches('input, textarea'))) {
+      e.preventDefault();
+      if (cm.hasFocus()) guard(() => renameAt(cm.getCursor())); else run('rename');
+      return;
+    }
     if (!(e.ctrlKey || e.metaKey) || $('.shade') || e.target.closest('#term')) return;
     const key = {s: 'save', o: 'open', f: 'find', i: 'assistant'}[e.key.toLowerCase()];
     if (!key || (key === 'find' && cm.hasFocus())) return;

@@ -9,7 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import combine, config, specs
+from . import combine, config, refactor, specs
 
 HOME = Path(os.environ.get("FTCBLOCKS_HOME", Path.home() / ".ftcblocks"))
 SKIP = {"build", ".git", ".gradle", ".idea", "node_modules", "libs"}
@@ -277,12 +277,75 @@ class Project:
 
     def delete(self, rel):
         """Removes a Java file or robot configuration, after a backup."""
-        p = self.path(rel)
-        if p not in {*self.java_files(), *self.configs()}:
-            raise ProjectError("Only the Java files and robot configurations of this project can be deleted here.")
+        p = self._listed(rel)
         self._backup(p, p.read_bytes())
         p.unlink()
         self.backed_up.discard(p)
+
+    # ---- renaming
+
+    def texts(self):
+        out = {}
+        for p in self.java_files():
+            try:
+                out[self.rel(p)] = p.read_text("utf-8-sig").replace("\r\n", "\n")
+            except UnicodeDecodeError:
+                pass
+        return out
+
+    def rename_class(self, name, new):
+        """Returns ({old path: new path}, number of changed files)."""
+        texts = self.texts()
+        changed, home = refactor.rename_class(texts, name, new)
+        moves = {}
+        if home and Path(home).stem == name:
+            target = self.path(home).with_name(f"{new}.java")
+            if target.exists():
+                raise ProjectError(f"{target.name} already exists. Choose another name.")
+            moves[home] = self.rel(target)
+        for rel, text in changed.items():
+            self.write(rel, text, "force")   # keeps a backup
+        for old, to in moves.items():
+            os.rename(self.root / old, self.root / to)
+        return moves, len(changed)
+
+    def _listed(self, rel):
+        p = self.path(rel)
+        if p not in {*self.java_files(), *self.configs()}:
+            raise ProjectError("Only the Java files and robot configurations of this project can be changed here.")
+        return p
+
+    def _sibling(self, p, new):
+        config_ = p.suffix.lower() == ".xml"
+        if not re.fullmatch(r"[a-z][a-z0-9_]*" if config_ else r"[A-Za-z_][A-Za-z0-9_]*", new):
+            raise ProjectError("A configuration name may only use small letters, digits and _, and starts with a letter." if config_
+                               else "A class name may only use letters, digits and _, and starts with a letter.")
+        target = p.with_name(new + p.suffix)
+        if target.exists() and not (new.lower() == p.stem.lower() and target.samefile(p)):   # Windows: only the case differs
+            raise ProjectError(f"{target.name} already exists. Choose another name.")
+        return target
+
+    def rename_file(self, rel, new):
+        p = self._listed(rel)
+        target = self._sibling(p, new)
+        if p.suffix.lower() == ".java" and p.stem in refactor.names_used(self.read(rel)[0]):
+            return self.rename_class(p.stem, new)[0]   # the class has to have the name of its file
+        self._backup(p, p.read_bytes())
+        os.rename(p, target)
+        return {rel: self.rel(target)}
+
+    def copy_file(self, rel, new):
+        p = self._listed(rel)
+        target = self._sibling(p, new)
+        if target.exists():
+            raise ProjectError(f"{target.name} already exists. Choose another name.")
+        text = self.read(rel)[0]
+        if p.suffix.lower() == ".java":
+            text = refactor.rename_class({rel: text}, p.stem, new)[0][rel]
+            # The Driver Station needs a different name for each OpMode.
+            text = re.sub(r'(@(?:TeleOp|Autonomous)\s*\([^)"]*(?:"[^"]*"[^)"]*)*?\bname\s*=\s*"[^"]*)"', rf'\g<1> ({new})"', text)
+        write_atomic(target, text.encode())
+        return self.rel(target)
 
     # ---- several OpModes in one file
 

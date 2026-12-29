@@ -82,6 +82,21 @@ function declared(ws) {
   return out.filter((v) => /^[A-Za-z_$][\w$]*$/.test(v.name));
 }
 
+/** Also counts variables that are only filled from the hardwareMap here, and declared elsewhere or not yet. */
+function usable(ws) {
+  const out = declared(ws), names = new Set(out.map((v) => v.name));
+  for (const b of ws ? ws.getAllBlocks(false) : []) {
+    let from = b.type === 'ftc_hw_set' ? b : null;
+    if (b.type === 'java_set' && b.getFieldValue('OP') === '=') from = b.getInputTargetBlock('VALUE');
+    if (!from?.getField('CONFIG')) continue;
+    const name = b.getFieldValue('VAR').replace(/^this\./, '');
+    if (names.has(name) || !/^[A-Za-z_$][\w$]*$/.test(name)) continue;
+    names.add(name);
+    out.push({name, type: from.getField('TYPE') ? from.getFieldValue('TYPE') : Hw.SHORT[from.getFieldValue('MAP')] || ''});
+  }
+  return out;
+}
+
 const mainWs = (block) => {
   const ws = block?.workspace;
   return ws?.isFlyout ? ws.targetWorkspace : ws;
@@ -89,7 +104,7 @@ const mainWs = (block) => {
 
 function suggestNames(kind, block) {
   const k = Env.nameKinds[kind] || {types: null};
-  const names = declared(mainWs(block)).filter((v) => !k.types || k.types.includes(v.type.replace(/<.*/, ''))).map((v) => v.name);
+  const names = usable(mainWs(block)).filter((v) => !k.types || k.types.includes(v.type.replace(/<.*/, ''))).map((v) => v.name);
   if (kind === 'pad') names.push('gamepad1', 'gamepad2');
   if (kind === 'telemetry') names.push('telemetry');
   return names;

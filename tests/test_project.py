@@ -152,3 +152,20 @@ def test_hardware_names_in_code(demo):
     assert ("DcMotor", "front_left") in [(h["type"], h["name"]) for h in p.hardware()]
     f.with_name("Arm.java").unlink()
     assert not any(h["name"] == "wrist" for h in p.hardware())
+
+
+def test_rename_and_copy_files(demo, tmp_path):
+    p = Project(demo)
+    d = TELEOP.rsplit("/", 1)[0]
+    crlf = (demo / TELEOP).read_bytes().replace(b"\n", b"\r\n")
+    (demo / TELEOP).write_bytes(crlf)
+    assert p.copy_file(TELEOP, "Drive2") == f"{d}/Drive2.java"
+    assert b'@TeleOp(name = "Mecanum TeleOp (Drive2)", group = "Demo")' in (demo / d / "Drive2.java").read_bytes()
+    assert b"public class Drive2 extends" in (demo / d / "Drive2.java").read_bytes() and (demo / TELEOP).read_bytes() == crlf
+    assert p.rename_file(TELEOP, "Drive") == {TELEOP: f"{d}/Drive.java"}
+    assert (demo / d / "Drive.java").read_bytes() == crlf.replace(b"MecanumTeleOp", b"Drive") and not (demo / TELEOP).exists()
+    assert list((tmp_path / "home/backups").rglob("*MecanumTeleOp.java"))
+    for rel, new in ((f"{d}/Drive.java", "Drive2"), (f"{d}/Drive.java", "a/b"), (CONFIG, "Big"), ("../x.java", "y")):
+        with pytest.raises((ProjectError, ValueError)):
+            p.rename_file(rel, new)
+    assert p.rename_file(CONFIG, "robot")[CONFIG].endswith("/robot.xml") and len(p.info()["configs"]) == 1
