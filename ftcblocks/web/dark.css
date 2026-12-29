@@ -69,6 +69,9 @@
 .dark .bad { color: #ff9a9a; }
 .dark :is(#cfg-problems, #ai-log .foot) .ok { color: #84d08a; }
 
+.dark #tree button.del { color: #ff9a9a; }
+.dark #tree button.del:hover { background: #54282c; border-color: #8a4a50; }
+
 /* blocks */
 .dark #palette-tabs [aria-selected=true] { background: #1b222b; }
 .dark .blocklySvg { background: #1b222b; }

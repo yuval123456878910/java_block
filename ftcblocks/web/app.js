@@ -25,6 +25,7 @@ const label = (text) => ({kind: 'label', text});
 /** Palette blocks start out with names that exist in this file and this robot. */
 function localize(state) {
   if (Array.isArray(state)) return state.map(localize);
+  if (state.type === 'ftc_hw_set') return {...state, fields: Hw.next(ws, state.fields)};
   const out = {...state}, args = Env.specs[state.type]?.args || {};
   for (const [name, arg] of Object.entries(args)) {
     if (!(name in (state.fields || {}))) continue;
@@ -33,7 +34,7 @@ function localize(state) {
       const types = Env.nameKinds[arg.sub].types;
       names = declared(ws).filter((v) => types.includes(v.type)).map((v) => v.name);
     } else if (arg.kind === 'config') {
-      names = Env.devices.filter((d) => d.type === (state.fields.TYPE || 'WebcamName')).map((d) => d.name);
+      names = Hw.known(ws).filter((d) => d.type === (state.fields.TYPE || 'WebcamName')).map((d) => d.name);
     }
     if (names.length && !names.includes(state.fields[name])) out.fields = {...out.fields, [name]: names[0]};
   }
@@ -123,6 +124,7 @@ let addImports = false;
 const fromBlocks = later(async () => {
   const root = rootBlock(), seq = ++S_.seq;
   if (!root) return;
+  if (addImports && !ws.isDragging() && Hw.declare()) return;   // fires a change, which brings us back here
   const state = blockState(false);
   try {
     const got = await api('generate', {block: state});
@@ -156,10 +158,12 @@ function insertImports(names) {
 }
 
 function onBlocks(e) {
+  if (e.type === Blockly.Events.SELECTED && e.newElementId) S_.selected = e.newElementId;   // opening a menu clears the selection
   if (S_.loading || e.isUiEvent || !S_.path || e.type === Blockly.Events.FINISHED_LOADING) return;
   if (e.type === Blockly.Events.BLOCK_CHANGE && ['collapsed', 'inline', 'disabled'].includes(e.element)) return;
   addImports = e.recordUndo;   // replayed by undo: leave the imports alone
   S_.group = e.group;
+  Hw.onChange(e);
   fromText.cancel();
   fromBlocks();
 }
@@ -330,6 +334,8 @@ async function loadFile(path, keepView) {
   fromBlocks.cancel(); fromText.cancel(); save.cancel();
   S_.seq++;
   Object.assign(S_, {path, stamp: got.stamp, saved: got.text, asked: null});
+  Env.hardware = got.hardware;
+  Hw.touched.clear();
   $('#welcome').hidden = true;
   cm.operation(() => {
     if (keepView) setJava(got.text);
@@ -412,7 +418,9 @@ function drawTree() {
   const file = (path) => el('li', {}, el('button', {
     className: path.endsWith('.xml') ? 'xml' : '', title: path, 'aria-current': String(path === current),
     onclick: () => guard(() => (path.endsWith('.xml') ? openConfig : openFile)(path)),
-  }, path.split('/').pop()));
+    onkeydown: (e) => { if (e.key === 'Delete') guard(() => deleteFile(path)); },
+  }, path.split('/').pop()),
+  el('button', {className: 'del', title: 'Delete', 'aria-label': `Delete ${path.split('/').pop()}`, onclick: () => guard(() => deleteFile(path))}, '✕'));
   const inside = (node, path) => el('ul', {},
     [...node.dirs].sort(([x], [y]) => byName(x, y)).map(([name, sub]) => folder(name, sub, path ? path + '/' + name : name)),
     [...node.files].sort(byName).map(file));
@@ -444,19 +452,59 @@ function useProject(got) {
   if (got.blockErrors?.length) say('My Blocks', got.blockErrors.join('\n'));
 }
 
+/** Empties the editor. */
+function closeFile() {
+  fromBlocks.cancel(); fromText.cancel(); save.cancel();
+  S_.seq++;
+  Object.assign(S_, {path: null, stamp: null, saved: '', loading: true});
+  ws.clear();
+  ws.clearUndo();
+  setTimeout(() => { S_.loading = false; });
+  cm.setValue('');
+  showErrors([], false);
+  $('#java-title').textContent = 'Java';
+  $('#st-java').textContent = '';
+  showSaved();
+}
+
+async function deleteFile(path) {
+  needProject();
+  if (!path) throw new Error('Open the file you want to delete first.');
+  const name = path.split('/').pop(), config = path.endsWith('.xml');
+  if (!(await ask('Delete file', `Delete ${name} from the project? A copy is kept in the .ftcblocks/backups folder in your home folder.`, 'Delete', 'Cancel'))) return;
+  if (config) { if (Cfg.path === path && Cfg.save.pending()) await Cfg.saveNow(); } else await settle();
+  const got = await queue(async () => {   // after any save that is still on its way
+    const done = await api('delete', {path});
+    if (S_.path === path) closeFile();
+    if (Cfg.path === path) Cfg.close();
+    return done;
+  });
+  S_.project = got.project;
+  Env.hardware = got.hardware;
+  if (!S_.path) {
+    document.title = S_.project.name + ' - FTC Blocks';
+    $('#st-file').textContent = S_.project.root;
+    drawWelcome();
+  }
+  if (config) {
+    await refreshBlocks();
+    checkDevices();
+    if (!Cfg.path) showView('code');
+  }
+  drawTree();
+  status(`Deleted ${name}`);
+}
+
 async function openProject(path) {
   if (!path) return;
   await settle();
   const got = await api('open', {path});
-  S_.path = null;
+  closeFile();
   Cfg.close();
-  S_.loading = true;
-  ws.clear();
+  Env.hardware = [];
   useProject(got);
   Ai.reset();
   Term.reset();
-  setTimeout(() => { S_.loading = false; });
-  cm.setValue('');
   document.title = got.project.name + ' - FTC Blocks';
   $('#st-file').textContent = got.project.root;
   drawWelcome();
@@ -600,6 +648,12 @@ const COMMANDS = {
   new: () => newFile('java'),
   newConfig: () => newFile('config'),
   save: async () => { await settle(); status('Saved'); },
+  deleteFile: () => deleteFile($('#view-config').hidden ? S_.path : Cfg.path),
+  deleteBlock: () => {
+    const b = Blockly.common.getSelected() || ws.getBlockById(S_.selected);
+    if (!(b instanceof Blockly.BlockSvg) || !b.isDeletable() || b.workspace !== ws) throw new Error('Click the block you want to delete first.');
+    b.checkAndDelete();
+  },
   undo: () => (cm.hasFocus() ? cm.undo() : ws.undo(false)),
   redo: () => (cm.hasFocus() ? cm.redo() : ws.undo(true)),
   viewBoth: () => layout(''),

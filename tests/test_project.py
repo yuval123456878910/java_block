@@ -125,3 +125,30 @@ def test_dark_mode_is_remembered(tmp_path, monkeypatch):
     (tmp_path / "settings.json").write_text("[broken")
     assert b'<html lang' in page()
     srv.shutdown()
+
+
+def test_delete(demo, tmp_path):
+    p = Project(demo)
+    text = (demo / TELEOP).read_bytes()
+    p.delete(TELEOP)
+    assert not (demo / TELEOP).exists() and TELEOP not in p.info()["java"]
+    assert [f.read_bytes() for f in (tmp_path / "home/backups").rglob("*MecanumTeleOp.java")] == [text]
+    p.delete(CONFIG)
+    assert p.info()["configs"] == []
+    other = demo / "TeamCode/src/main/AndroidManifest.xml"
+    other.write_text("<manifest/>")
+    for rel in ("TeamCode/src/main/AndroidManifest.xml", "../x.java", TELEOP):
+        with pytest.raises(ProjectError):
+            p.delete(rel)
+    assert other.exists()
+
+
+def test_hardware_names_in_code(demo):
+    p = Project(demo)
+    f = demo / TELEOP
+    f.with_name("Arm.java").write_text('class Arm { void f() { a = hardwareMap.get( DcMotorEx.class,\n "arm 1"); b = hardwareMap.servo.get("wrist"); } }')
+    got = [(h["type"], h["name"]) for h in p.hardware() if h["file"].endswith("Arm.java")]
+    assert got == [("DcMotorEx", "arm 1"), ("Servo", "wrist")]
+    assert ("DcMotor", "front_left") in [(h["type"], h["name"]) for h in p.hardware()]
+    f.with_name("Arm.java").unlink()
+    assert not any(h["name"] == "wrist" for h in p.hardware())

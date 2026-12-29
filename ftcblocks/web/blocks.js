@@ -1,7 +1,7 @@
 'use strict';
 // Turns the block descriptions from the server (specs.py) into Blockly blocks.
 
-const Env = {specs: {}, nameKinds: {}, devices: []};
+const Env = {specs: {}, nameKinds: {}, devices: [], hardware: []};
 
 // ---------------------------------------------------------------- fields
 
@@ -95,7 +95,7 @@ function suggestNames(kind, block) {
   return names;
 }
 
-const suggestDevices = () => Env.devices.map((d) => d.name);
+const suggestDevices = (block) => Hw.known(mainWs(block)).map((d) => d.name);
 
 function makeField(arg) {
   switch (arg.kind) {

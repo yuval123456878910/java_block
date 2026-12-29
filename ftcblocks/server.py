@@ -164,7 +164,7 @@ class App:
 
     def api_read(self, path):
         text, st = self._need().read(path)
-        return dict(text=text, stamp=st, **self.api_parse(text))
+        return dict(text=text, stamp=st, hardware=self.project.hardware(), **self.api_parse(text))
 
     def api_parse(self, text):
         block, errors = convert.java_to_blocks(text, self.registry)
@@ -179,6 +179,11 @@ class App:
     def api_write(self, path, text, stamp):
         st = self._need().write(path, text, stamp)
         return dict(stamp=st, conflict=st is None)
+
+    def api_delete(self, path):
+        p = self._need()
+        p.delete(path)
+        return dict(project=p.info(), hardware=p.hardware())
 
     def api_stamp(self, path):
         return dict(stamp=self._need().stamp(path))

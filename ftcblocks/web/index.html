@@ -20,12 +20,14 @@
       <li role="menuitem"><button data-do="newConfig">New robot configuration…</button></li>
       <li role="menuitem"><button data-do="combine">Combine OpModes into one file…</button></li>
       <li role="menuitem"><button data-do="save">Save <span>Ctrl+S</span></button></li>
+      <li role="menuitem"><button data-do="deleteFile">Delete this file…</button></li>
     </ul>
   </li>
   <li role="menuitem" tabindex="0" aria-haspopup="true">Edit
     <ul role="menu">
       <li role="menuitem"><button data-do="undo">Undo <span>Ctrl+Z</span></button></li>
       <li role="menuitem"><button data-do="redo">Redo <span>Ctrl+Y</span></button></li>
+      <li role="menuitem"><button data-do="deleteBlock">Delete block <span>Del</span></button></li>
       <li role="menuitem"><button data-do="find">Find a block… <span>Ctrl+F</span></button></li>
       <li role="menuitem"><button data-do="custom">My blocks…</button></li>
     </ul>
@@ -104,6 +106,7 @@
 <script src="vendor/xterm/addon-fit.js"></script>
 <script src="ui.js"></script>
 <script src="blocks.js"></script>
+<script src="hardware.js"></script>
 <script src="config.js"></script>
 <script src="custom.js"></script>
 <script src="term.js"></script>

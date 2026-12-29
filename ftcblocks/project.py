@@ -129,6 +129,12 @@ public class {name} {
 }
 
 
+# hardwareMap.get(DcMotor.class, "arm") and hardwareMap.dcMotor.get("arm")
+HARDWARE = re.compile(r'\bhardwareMap\s*\.\s*(?:get\(\s*([\w.]+)\.class\s*,|(\w+)\s*\.\s*get\()\s*"([^"\\\n]+)"')
+MAPS = dict(dcMotor="DcMotor", servo="Servo", crservo="CRServo", touchSensor="TouchSensor", colorSensor="ColorSensor",
+            digitalChannel="DigitalChannel", analogInput="AnalogInput", voltageSensor="VoltageSensor", led="LED")
+
+
 class Project:
     def __init__(self, path):
         root = Path(path).expanduser().resolve()
@@ -141,6 +147,7 @@ class Project:
                 break
         self.root = root
         self.backed_up = set()
+        self.scanned = {}   # what hardware() found in each file
         self.module = next((m for m in (root / "TeamCode", root) if (m / "src/main/java").is_dir()), None)
         self.xml_dir = (self.module or root) / "src/main/res/xml"
         self.java_dir = self.module / "src/main/java" if self.module else root
@@ -184,6 +191,21 @@ class Project:
         out = []
         for p in self.configs():
             out += [dict(d, config=p.stem) for d in config.devices(config.loads(p.read_text("utf-8-sig"))) if d["name"]]
+        return out
+
+    def hardware(self):
+        """Devices the project's Java asks the hardwareMap for: they may be configured on the Driver Station only."""
+        out = []
+        for p in self.java_files():
+            try:
+                st = p.stat()
+                seen = self.scanned.get(p)
+                if not seen or seen[0] != (st.st_mtime_ns, st.st_size):
+                    text = p.read_text("utf-8-sig", errors="replace")
+                    seen = self.scanned[p] = (st.st_mtime_ns, st.st_size), dict.fromkeys(HARDWARE.findall(text))
+            except OSError:
+                continue   # removed at this moment
+            out += [dict(name=name, type=cls or MAPS.get(short, ""), file=self.rel(p)) for cls, short, name in seen[1]]
         return out
 
     def info(self):
@@ -252,6 +274,15 @@ class Project:
             raise ProjectError(f"{p.name} already exists.")
         write_atomic(p, text.encode())
         return self.rel(p)
+
+    def delete(self, rel):
+        """Removes a Java file or robot configuration, after a backup."""
+        p = self.path(rel)
+        if p not in {*self.java_files(), *self.configs()}:
+            raise ProjectError("Only the Java files and robot configurations of this project can be deleted here.")
+        self._backup(p, p.read_bytes())
+        p.unlink()
+        self.backed_up.discard(p)
 
     # ---- several OpModes in one file
 

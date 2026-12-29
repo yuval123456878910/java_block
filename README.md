@@ -30,6 +30,10 @@ browser instead. `--browser` does the same anywhere.
   points out duplicate names and ports, and blocks warn when they use a device that is not configured.
 - Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.
 - **File > Combine OpModes into one file** puts several OpModes in one Java file; the robot still lists each one.
+- **Hardware names fill themselves in.** Choose a device in a `set … to hardware … named …` block and its type and
+  variable follow; a missing variable is declared for you. Names come from the robot configuration and from the
+  project's other Java files.
+- **Delete** a file with the ✕ next to it, and a block with the Delete key. Deleted files are kept in the backups folder.
 - **View > Dark mode** switches the whole window to dark colours, and is remembered.
 - **AI assistant** (`Ctrl+I`): ask Claude about your code or for a change. See below.
 - Missing FTC imports are added when a block needs them.
