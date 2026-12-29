@@ -9,7 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import config, specs
+from . import combine, config, specs
 
 HOME = Path(os.environ.get("FTCBLOCKS_HOME", Path.home() / ".ftcblocks"))
 SKIP = {"build", ".git", ".gradle", ".idea", "node_modules", "libs"}
@@ -252,6 +252,42 @@ class Project:
             raise ProjectError(f"{p.name} already exists.")
         write_atomic(p, text.encode())
         return self.rel(p)
+
+    # ---- several OpModes in one file
+
+    def opmodes(self):
+        out = []
+        for p in self.java_files():
+            try:
+                if combine.is_opmode(p.read_text("utf-8-sig")):
+                    out.append(self.rel(p))
+            except UnicodeDecodeError:
+                pass
+        return out
+
+    def combine(self, rels, name):
+        """Moves the classes of the given files into a new file and removes the old ones (after a backup)."""
+        if not re.fullmatch(r"[A-Za-z_]\w*", name):
+            raise ProjectError("A class name may only use letters, digits and _, and starts with a letter.")
+        paths = [self.path(r) for r in dict.fromkeys(rels)]
+        if len({p.parent for p in paths}) > 1:
+            raise ProjectError("These files are in different folders. Combine files from one folder at a time.")
+        target = paths[0].parent / f"{name}.java" if paths else None
+        if target and target.exists():
+            raise ProjectError(f"{target.name} already exists. Choose another name.")
+        texts = {p.name: self.read(self.rel(p))[0] for p in paths}
+        others = {}
+        for p in self.java_files():
+            if p not in paths:
+                others[self.rel(p) if p.name in others else p.name] = p.read_text("utf-8-sig", errors="replace")
+        text = combine.combine(texts, name, others)
+        old = {p: p.read_bytes() for p in paths}
+        for p, data in old.items():
+            self._backup(p, data)
+        write_atomic(target, text.encode())
+        for p in paths:
+            p.unlink()
+        return self.rel(target)
 
     # ---- the user's own blocks, kept in the project so the whole team shares them
 

@@ -379,7 +379,7 @@ leftDrive.setPower(0);"""
 
 # Extra palette entries, written as Java. "@m " = class member / annotation, "@e " = expression, else statements.
 PALETTE = {
-    "opmode": ["@m " + _OPMODE, "while (opModeIsActive()) {\n}", "@m @Override\npublic void runOpMode() {\n}",
+    "opmode": ["@m " + _OPMODE, "@m " + _OPMODE.replace("public class", "public static class"), "while (opModeIsActive()) {\n}", "@m @Override\npublic void runOpMode() {\n}",
                "@m @Override\npublic void init() {\n}", "@m @Override\npublic void loop() {\n}",
                "@m @Override\npublic void start() {\n}", "@m @Override\npublic void stop() {\n}"],
     "gamepad": ["if (gamepad1.a) {\n}"],

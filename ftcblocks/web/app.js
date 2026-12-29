@@ -503,6 +503,36 @@ async function newFile(kind) {
   await refreshBlocks();
 }
 
+async function combineOpModes() {
+  needProject();
+  await settle();
+  const {files} = await api('opmodes');
+  if (files.length < 2) return say('Combine OpModes', 'This project needs at least two files with a TeleOp or Autonomous.');
+  const dir = (f) => f.split('/').slice(0, -1).join('/');
+  const home = S_.path && files.includes(S_.path) ? dir(S_.path) : dir(files[0]);
+  const boxes = files.map((f, i) => ({f, box: el('input', {type: 'checkbox', id: 'cmb' + i, checked: dir(f) === home})}));
+  const name = el('input', {type: 'text', value: 'OpModes', spellcheck: false});
+  const error = el('p', {className: 'bad', hidden: true});
+  const got = await dialog('Combine OpModes', el('div', {},
+    el('p', {}, 'The robot still lists every OpMode separately. The chosen files are replaced by one new file; copies are kept in the .ftcblocks/backups folder in your home folder.'),
+    el('div', {className: 'folders checks has-scrollbar'}, boxes.map(({f, box}) => el('div', {title: f}, box, el('label', {htmlFor: box.id}, f.slice(S_.project.base.length + 1).replace('org/firstinspires/ftc/', ''))))),
+    el('div', {className: 'form'}, el('label', {}, 'Name of the new file'), name), error),
+  [['Combine', async () => {
+    try {
+      return await api('combine', {paths: boxes.filter((b) => b.box.checked).map((b) => b.f), name: name.value.trim()});
+    } catch (e) {
+      error.hidden = false;
+      error.textContent = e.message;
+    }
+  }], ['Cancel', null]], 520);
+  if (!got) return;
+  S_.project = got.project;
+  S_.path = null;   // the open file may be gone
+  await openFile(got.path);
+  COMMANDS.collapseClasses();
+  status('Combined. Right-click an OpMode, or use View > Expand everything, to unfold it.');
+}
+
 /** Fetches palettes again, e.g. after the configuration or the user's own blocks changed. */
 async function refreshBlocks() {
   const got = await api('blocks');
@@ -557,6 +587,11 @@ const COMMANDS = {
   viewBoth: () => layout(''),
   viewBlocks: () => layout('only-blocks'),
   viewJava: () => layout('only-java'),
+  combine: combineOpModes,
+  collapseClasses: () => {   // classes inside another class; a file's only class stays open
+    ws.getAllBlocks(false).filter((b) => b.type === 'java_class' && b.getSurroundParent()?.type === 'java_class').forEach((b) => b.setCollapsed(true));
+    goTop();
+  },
   collapse: () => { ws.getAllBlocks(false).filter((b) => FOLDABLE.includes(b.type)).forEach((b) => b.setCollapsed(true)); goTop(); },
   expand: () => ws.getAllBlocks(false).forEach((b) => b.isCollapsed() && b.setCollapsed(false)),
   top: goTop,

@@ -10,7 +10,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import config, convert, specs
+from . import combine, config, convert, specs
 from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, write_atomic
 
 WEB = Path(__file__).parent / "web"
@@ -172,6 +172,13 @@ class App:
         path = self._need().create(kind, name, package)
         return dict(path=path, project=self.project.info())
 
+    def api_opmodes(self):
+        return dict(files=self._need().opmodes())
+
+    def api_combine(self, paths, name):
+        path = self._need().combine(paths, name)
+        return dict(path=path, project=self.project.info())
+
     # ---- robot configuration
 
     def api_config_read(self, path):
@@ -242,7 +249,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 with app.lock:
                     out = fn(**args)
-        except (ProjectError, config.ConfigError, convert.TemplateError) as e:
+        except (ProjectError, combine.CombineError, config.ConfigError, convert.TemplateError) as e:
             code, out = 400, dict(error=str(e))
         except OSError as e:
             code, out = 400, dict(error=f"{e.strerror or e}: {e.filename or ''}".rstrip(": "))

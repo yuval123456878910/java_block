@@ -142,6 +142,8 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .folders button { display: block; width: 100%; min-height: 0; text-align: left; background: none; border: 1px solid transparent !important; box-shadow: none !important; padding: 3px 6px; font: inherit; }
 .folders button::before, .folders button::after { display: none; }
 .folders button:hover, .folders button:focus-visible { border-color: #7da2ce !important; background: linear-gradient(#dcebfc, #c1dbfc); }
+.checks { height: auto; max-height: 240px; }
+.checks > div { padding: 4px 6px; }
 .row { display: flex; gap: 6px; }
 .row input { flex: 1; min-width: 0; }
 

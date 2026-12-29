@@ -295,6 +295,19 @@ function defineBlocks(specs) {
         this.setColour(spec.colour);
         setShape(this, spec.shape);
         if (spec.shape === 'root') this.setDeletable(false);
+        const text = this.toString;
+        this.toString = (max, empty) => {   // folded: the heading of the block, without what is inside
+          if (!max) return text.call(this, max, empty);
+          const parts = [];
+          for (const input of this.inputList) {
+            if (input.connection?.type === Blockly.ConnectionType.NEXT_STATEMENT) break;
+            for (const f of input.fieldRow) if (!(f instanceof Blockly.FieldImage) && f.getText() !== '…') parts.push(f.getText());
+            const kid = input.connection?.targetBlock();
+            if (kid) parts.push(kid.toString());
+          }
+          const line = parts.join(' ');
+          return line.length > 90 ? line.slice(0, 89) + '…' : line;
+        };
         this.setTooltip(() => [spec.tip, this.getCommentText()].filter(Boolean).join('\n'));
       },
     };
