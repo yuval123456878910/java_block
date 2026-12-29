@@ -12,6 +12,7 @@ dependencies = [
     "tree-sitter>=0.23",
     "tree-sitter-java>=0.23,<0.24",
     "pywebview>=5",
+    "anthropic>=2.25,<3",
 ]
 
 [project.optional-dependencies]
@@ -27,5 +28,5 @@ packages = ["ftcblocks"]
 ftcblocks = ["web/**/*"]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = [".", "tests"]
 testpaths = ["tests"]

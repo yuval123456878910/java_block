@@ -178,3 +178,27 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
   #side { width: 170px; }
   #cfg-side { display: none; }
 }
+
+/* assistant */
+#ai { width: 340px; flex: none; min-height: 0; }
+#ai-log { flex: 1; overflow: auto; padding: 8px; user-select: text; line-height: 1.45; }
+#ai-log > div { margin-bottom: 8px; overflow-wrap: anywhere; }
+#ai-log .user { white-space: pre-wrap; margin-left: 28px; padding: 6px 9px; border: 1px solid #b8d6fb; border-radius: 4px; background: linear-gradient(#f3f8fe, #dcebfc); }
+#ai-log .claude > div { white-space: pre-wrap; margin-bottom: 6px; }
+#ai-log .step { color: #55606e; font-size: 11.5px; padding-left: 8px; border-left: 2px solid var(--line-soft); }
+#ai-log pre, #ai code { font: 11.5px/1.45 Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; }
+#ai-log pre { margin: 6px 0; padding: 6px; overflow: auto; max-height: 260px; border: 1px solid var(--line-soft); background: #fafcfe; }
+#ai-log .change { border: 1px solid var(--line); border-radius: 4px; padding: 8px; background: linear-gradient(#fff, #f3f7fc); }
+#ai-log .change p { margin: 3px 0; }
+#ai-log .change pre { padding: 0; }
+#ai-log .change pre div { white-space: pre; width: max-content; min-width: 100%; padding: 0 6px; }
+#ai-log .plus { background: #e2f6e4; }
+#ai-log .minus { background: #fde6e6; }
+#ai-log .at { color: #777; }
+#ai-log .foot { align-items: center; }
+#ai-log .foot button { min-width: 0; }
+#ai-log .foot .ok { flex: 1; color: #2b7a2b; }
+#ai-setup { padding: 12px; }
+#ai-form { padding: 8px; border-top: 1px solid var(--line-soft); background: #f1f5fb; }
+#ai-form textarea { width: 100%; font: inherit; resize: vertical; margin-bottom: 6px; }
+#ai-cost { flex: 1; align-self: center; color: #555; }

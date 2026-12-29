@@ -10,11 +10,12 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import combine, config, convert, specs
+from . import ai, combine, config, convert, specs
 from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, write_atomic
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
+UNLOCKED = {"pick", "ai_poll", "ai_connect"}   # these wait for something, so must not hold the lock
 
 
 class App:
@@ -23,6 +24,7 @@ class App:
     def __init__(self):
         self.project = None
         self.registry = convert.Registry()
+        self.chat = None
         self.pick_folder = None   # set by the native window
         self.lock = threading.RLock()
 
@@ -67,6 +69,7 @@ class App:
 
     def api_open(self, path):
         self.project = Project(path)
+        self.api_ai_new()
         self._recent(str(self.project.root))
         self._reload_blocks()
         return dict(project=self.project.info(), **self.api_blocks())
@@ -179,6 +182,51 @@ class App:
         path = self._need().combine(paths, name)
         return dict(path=path, project=self.project.info())
 
+    # ---- the assistant
+
+    def _chat(self):
+        self._need()
+        if not self.chat:
+            self.chat = ai.Assistant(self.project, self.lock)
+        return self.chat
+
+    def api_ai_new(self):
+        if self.chat:
+            self.chat.stop()
+        self.chat = None
+        return {}
+
+    def api_ai_account(self):
+        return dict(account=ai.account())
+
+    def api_ai_connect(self, key=None, signin=False):
+        ai.connect(key, signin)
+        return self.api_ai_account()
+
+    def api_ai_disconnect(self):
+        ai.disconnect()
+        return self.api_ai_account()
+
+    def api_ai_send(self, text, path=None, selection=""):
+        self._chat().send(text, path, selection)
+        return {}
+
+    def api_ai_poll(self, after=0):
+        chat = self.chat
+        return chat.poll(after) if chat else dict(events=[], next=0, running=False, cost=0)
+
+    def api_ai_stop(self):
+        self._chat().stop()
+        return {}
+
+    def api_ai_answer(self, change, accept, everything=False):
+        self._chat().answer(change, accept, everything)
+        return {}
+
+    def api_ai_undo(self, change):
+        self._chat().undo(change)
+        return {}
+
     # ---- robot configuration
 
     def api_config_read(self, path):
@@ -244,12 +292,12 @@ class Handler(BaseHTTPRequestHandler):
             if fn is None:
                 raise ProjectError("Unknown request.")
             args = json.loads(raw or b"{}")
-            if self.path == "/api/pick":   # waits for the user, so must not hold the lock
-                out = fn()
+            if self.path.removeprefix("/api/") in UNLOCKED:
+                out = fn(**args)
             else:
                 with app.lock:
                     out = fn(**args)
-        except (ProjectError, combine.CombineError, config.ConfigError, convert.TemplateError) as e:
+        except (ProjectError, combine.CombineError, ai.AiError, config.ConfigError, convert.TemplateError) as e:
             code, out = 400, dict(error=str(e))
         except OSError as e:
             code, out = 400, dict(error=f"{e.strerror or e}: {e.filename or ''}".rstrip(": "))

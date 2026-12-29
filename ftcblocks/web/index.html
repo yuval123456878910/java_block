@@ -30,6 +30,7 @@
   </li>
   <li role="menuitem" tabindex="0" aria-haspopup="true">View
     <ul role="menu">
+      <li role="menuitem"><button data-do="assistant">AI assistant <span>Ctrl+I</span></button></li>
       <li role="menuitem"><button data-do="viewBoth">Blocks and Java</button></li>
       <li role="menuitem"><button data-do="viewBlocks">Blocks only</button></li>
       <li role="menuitem"><button data-do="viewJava">Java only</button></li>
@@ -50,7 +51,7 @@
   <aside class="pane" id="side">
     <h2>Project</h2>
     <div class="pane-tools">
-      <button data-do="open">Open…</button><button data-do="new">New…</button>
+      <button data-do="open">Open…</button><button data-do="new">New…</button><button data-do="assistant" id="ai-open" aria-expanded="false">AI</button>
     </div>
     <div id="tree" class="has-scrollbar"></div>
   </aside>
@@ -75,6 +76,8 @@
 
     <article role="tabpanel" id="view-config" aria-labelledby="tab-config" hidden></article>
   </section>
+
+  <aside class="pane" id="ai" aria-label="AI assistant" hidden></aside>
 </main>
 
 <div class="status-bar">
@@ -96,6 +99,7 @@
 <script src="blocks.js"></script>
 <script src="config.js"></script>
 <script src="custom.js"></script>
+<script src="ai.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

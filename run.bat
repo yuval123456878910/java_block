@@ -4,7 +4,7 @@ if not exist .venv\Scripts\python.exe (
     echo Setting up FTC Blocks, this happens only once...
     py -3 -m venv .venv || python -m venv .venv || goto :nopython
 )
-.venv\Scripts\python -c "import tree_sitter, tree_sitter_java, webview" 2>nul || .venv\Scripts\python -m pip install -e . || goto :failed
+.venv\Scripts\python -c "import sys, importlib.util as u; sys.exit(not all(map(u.find_spec, ('tree_sitter', 'tree_sitter_java', 'webview', 'anthropic'))))" 2>nul || .venv\Scripts\python -m pip install -e . || goto :failed
 .venv\Scripts\python -m ftcblocks %*
 goto :eof
 :nopython

@@ -8,7 +8,7 @@ the same file: change one and the other follows, and the `.java` file is saved a
 ## Start
 
 You need [Python 3.10 or newer](https://www.python.org/downloads/). The first start needs the internet to
-install three packages; after that everything works offline.
+install its packages; after that everything except the AI assistant works offline.
 
 - **Windows:** double-click `run.bat`
 - **Mac / Linux:** `./run.sh`
@@ -30,6 +30,7 @@ browser instead. `--browser` does the same anywhere.
   points out duplicate names and ports, and blocks warn when they use a device that is not configured.
 - Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.
 - **File > Combine OpModes into one file** puts several OpModes in one Java file; the robot still lists each one.
+- **AI assistant** (`Ctrl+I`): ask Claude about your code or for a change. See below.
 - Missing FTC imports are added when a block needs them.
 
 ## Good to know
@@ -42,6 +43,22 @@ browser instead. `--browser` does the same anywhere.
 - If Android Studio changes the open file, it is reloaded; if both changed, you are asked which to keep.
 - The first time a file is changed in a session, the original is copied to `.ftcblocks/backups` in your home folder.
 
+## AI assistant
+
+The assistant is Claude. It can read the project's Java files and robot configurations, explain code, and propose
+changes. You see every change first and accept or decline it; accepted ones have an **Undo** button. It checks
+syntax but cannot compile or run code, so test new code with the robot's wheels off the ground.
+
+It needs a [Claude Console](https://platform.claude.com/) account, which is billed for what you use (the pane shows
+roughly how much). A Claude Pro plan does not cover this. Choose **Account…** and either sign in or paste an API key:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+A pasted key is stored in `.ftcblocks/ai.json` in your home folder, never in the project. Your questions and the
+files Claude reads are sent to Anthropic; nothing is sent until you connect an account and ask something.
+
 ## For developers
 
 | File | What is in it |
@@ -49,6 +66,7 @@ browser instead. `--browser` does the same anywhere.
 | `ftcblocks/specs.py` | The blocks. An FTC block is one line: its text and a Java template |
 | `ftcblocks/convert.py` | Java to blocks (tree-sitter) and blocks to Java |
 | `ftcblocks/config.py` | Robot configuration XML, following the FTC SDK |
+| `ftcblocks/ai.py` | The assistant: talking to Claude, its tools, accepting and undoing changes |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |
 | `ftcblocks/project.py`, `server.py` | Files, and the local server behind the window |
 | `ftcblocks/web/` | The window: Blockly, CodeMirror and 7.css, all bundled |

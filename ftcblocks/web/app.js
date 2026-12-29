@@ -349,6 +349,11 @@ async function loadFile(path, keepView) {
 
 /** Notices when Android Studio or git changes the open file. */
 async function watch() {
+  await lookAtDisk();
+  setTimeout(watch, 1500);
+}
+
+async function lookAtDisk(who = 'another program') {
   if (S_.path && !document.hidden && !$('.shade')) {
     await queue(async () => {
       const path = S_.path;
@@ -357,13 +362,12 @@ async function watch() {
       const text = cm.getValue();
       if (text === S_.saved) {
         await loadFile(path, true);
-        status('Reloaded: the file was changed by another program.');
+        status(`Reloaded: the file was changed by ${who}.`);
       } else if (S_.asked !== text) {
         await conflict(path, text);
       }
     }).catch((e) => status(e.message, true));
   }
-  setTimeout(watch, 1500);
 }
 
 const Folders = {closed: new Set(), root: null, shown: null};   // folders the user folded
@@ -437,6 +441,7 @@ async function openProject(path) {
   S_.loading = true;
   ws.clear();
   useProject(got);
+  Ai.reset();
   setTimeout(() => { S_.loading = false; });
   cm.setValue('');
   document.title = got.project.name + ' - FTC Blocks';
@@ -588,6 +593,7 @@ const COMMANDS = {
   viewBlocks: () => layout('only-blocks'),
   viewJava: () => layout('only-java'),
   combine: combineOpModes,
+  assistant: () => Ai.toggle(),
   collapseClasses: () => {   // classes inside another class; a file's only class stays open
     ws.getAllBlocks(false).filter((b) => b.type === 'java_class' && b.getSurroundParent()?.type === 'java_class').forEach((b) => b.setCollapsed(true));
     goTop();
@@ -704,7 +710,7 @@ function setUp() {
   $('#paused-go').onclick = () => { layout(''); cm.setCursor(S_.errors[0].line - 1, 0); cm.scrollIntoView(null, 100); cm.focus(); };
   document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || $('.shade')) return;
-    const key = {s: 'save', o: 'open', f: 'find'}[e.key.toLowerCase()];
+    const key = {s: 'save', o: 'open', f: 'find', i: 'assistant'}[e.key.toLowerCase()];
     if (!key || (key === 'find' && cm.hasFocus())) return;
     e.preventDefault();
     run(key);
@@ -732,4 +738,5 @@ guard(async () => {
   drawWelcome();
   if (S_.project) $('#st-file').textContent = S_.project.root;
   watch();
+  Ai.resume();
 });
