@@ -1,0 +1,115 @@
+import json
+import shutil
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from ftcblocks import config, project
+from ftcblocks.project import Project, ProjectError
+from ftcblocks.server import App, serve
+
+DEMO = Path(__file__).parent.parent / "examples/DemoRobot"
+TELEOP = "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/MecanumTeleOp.java"
+CONFIG = "TeamCode/src/main/res/xml/demo_robot.xml"
+
+
+@pytest.fixture
+def demo(tmp_path, monkeypatch):
+    monkeypatch.setattr(project, "HOME", tmp_path / "home")
+    monkeypatch.setattr("ftcblocks.server.HOME", tmp_path / "home")
+    return Path(shutil.copytree(DEMO, tmp_path / "demo"))
+
+
+def test_open_from_any_folder_inside(demo):
+    for sub in ("", "TeamCode", "TeamCode/src/main/java/org"):
+        info = Project(demo / sub).info()
+        assert info["root"] == str(demo) and TELEOP in info["java"] and info["configs"] == [CONFIG]
+
+
+def test_write_detects_changes_and_keeps_a_backup(demo, tmp_path):
+    p = Project(demo)
+    text, stamp = p.read(TELEOP)
+    new = p.write(TELEOP, text + "// a\n", stamp)
+    assert new and p.write(TELEOP, "lost", stamp) is None
+    assert (demo / TELEOP).read_text() == text + "// a\n"
+    assert [b.read_text() for b in (tmp_path / "home/backups").rglob("*.java")] == [text]
+
+
+def test_windows_line_endings_survive(demo):
+    f = demo / TELEOP
+    f.write_bytes(b"\xef\xbb\xbfclass A {\r\n}\r\n")
+    p = Project(demo)
+    text, stamp = p.read(TELEOP)
+    assert text == "class A {\n}\n"
+    p.write(TELEOP, "class B {\n}\n", stamp)
+    assert f.read_bytes() == b"\xef\xbb\xbfclass B {\r\n}\r\n"
+
+
+@pytest.mark.parametrize("rel", ["../x.java", "/etc/passwd", "TeamCode/../../x.java", "settings.gradle"])
+def test_paths_stay_in_the_project(demo, rel):
+    with pytest.raises(ProjectError):
+        Project(demo).path(rel)
+
+
+def test_create(demo):
+    p = Project(demo)
+    for kind in project.NEW_FILES:
+        rel = p.create(kind, "New" + kind, "org.firstinspires.ftc.teamcode.sub")
+        assert App().api_parse((demo / rel).read_text())["block"]
+    with pytest.raises(ProjectError):
+        p.create("teleop", "Newteleop", "org.firstinspires.ftc.teamcode.sub")
+    with pytest.raises(ProjectError):
+        p.create("teleop", "../Evil", "a")
+    assert config.problems(config.loads((demo / p.create("config", "second", "")).read_text())) == []
+
+
+def test_config_round_trip_and_checks(demo):
+    text = (demo / CONFIG).read_text()
+    tree = config.loads(text)
+    assert config.dumps(tree) == text and config.problems(tree) == []
+    odd = '<Robot type="FirstInspires-FTC"><!-- hi --><Future a="1 &amp; 2"><Thing name="t"/></Future></Robot>'
+    assert config.loads(config.dumps(config.loads(odd))) == config.loads(odd)
+    hub = tree["kids"][0]["kids"][0]
+    hub["kids"][1]["attrs"].update(name="front_left", port="0")
+    hub["kids"][2]["attrs"]["port"] = "9"
+    assert len(config.problems(tree)) == 3
+    with pytest.raises(config.ConfigError):
+        config.loads("<calibrations/>")
+
+
+def test_custom_blocks(demo):
+    app = App()
+    app.api_open(str(demo))
+    mine = dict(label="spin at %speed", java="shooter.spin($speed);", shape="stmt", tab="Shooter", colour="#112233", slots={})
+    got = app.api_save_custom([mine])
+    assert "custom:Shooter" in got["palette"]
+    b = app.api_parse("class A { void m() { shooter.spin(3); } }")["block"]
+    assert '"my_' in json.dumps(b)
+    assert Project(demo).custom_blocks() == [mine]
+    for bad in ("shooter.spin($speed)", "a(); b();", "if (", ""):
+        with pytest.raises(ValueError):
+            try:
+                app.api_save_custom([dict(mine, java=bad)])
+            except ProjectError as e:
+                raise ValueError from e
+
+
+def test_server_refuses_strangers(demo):
+    srv, url = serve(App())
+    base, token = url.split("/#")
+
+    def post(headers):
+        req = urllib.request.Request(base + "/api/start", b"{}", headers)
+        try:
+            return urllib.request.urlopen(req, timeout=10).status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    assert post({"X-Token": token}) == 200
+    assert post({}) == 403
+    assert post({"X-Token": token, "Host": "evil.example"}) == 403
+    with pytest.raises(urllib.error.HTTPError):
+        urllib.request.urlopen(base + "/../server.py", timeout=10)
+    srv.shutdown()

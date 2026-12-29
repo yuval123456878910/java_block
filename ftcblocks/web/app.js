@@ -1,0 +1,635 @@
+'use strict';
+// The main window: project tree, the block workspace, the Java editor, and keeping the two in step.
+
+const S_ = {
+  info: null,        // server start-up data
+  project: null,
+  path: null,        // open Java file
+  stamp: null,       // identifies the version on disk we last read or wrote
+  saved: '',         // its text
+  loading: false,    // blocks are being replaced from Java, ignore their events
+  seq: 0,            // newest conversion; answers to older ones are dropped
+  errors: [],
+  tab: 'ftc',
+  busy: Promise.resolve(),
+};
+let ws, cm;
+
+// ---------------------------------------------------------------- palette
+
+const TABS = [['ftc', '★ FTC', '#c8541e'], ['java', 'Java', '#3b78b8'], ['custom', 'My Blocks', '#c2406b']];
+const block = (state) => ({kind: 'block', ...nest(state)});
+const label = (text) => ({kind: 'label', text});
+
+/** Palette blocks start out with names that exist in this file and this robot. */
+function localize(state) {
+  if (Array.isArray(state)) return state.map(localize);
+  const out = {...state}, args = Env.specs[state.type]?.args || {};
+  for (const [name, arg] of Object.entries(args)) {
+    if (!(name in (state.fields || {}))) continue;
+    let names = [];
+    if (arg.kind === 'name' && arg.sub !== 'any') {
+      const types = Env.nameKinds[arg.sub].types;
+      names = declared(ws).filter((v) => types.includes(v.type)).map((v) => v.name);
+    } else if (arg.kind === 'config') {
+      names = Env.devices.filter((d) => d.type === (state.fields.TYPE || 'WebcamName')).map((d) => d.name);
+    }
+    if (names.length && !names.includes(state.fields[name])) out.fields = {...out.fields, [name]: names[0]};
+  }
+  if (state.inputs) {
+    out.inputs = Object.fromEntries(Object.entries(state.inputs).map(([k, v]) =>
+      [k, Object.fromEntries(Object.entries(v).map(([kind, kid]) => [kind, localize(kid)]))]));
+  }
+  return out;
+}
+
+function toolbox(tab) {
+  const {categories, palette, robot} = S_.info;
+  const cats = [];
+  const add = (name, colour, contents) => cats.push({kind: 'category', name, colour, ...(typeof contents === 'string' ? {custom: contents} : {contents})});
+  const dynamic = (id) => {   // filled each time it opens
+    ws.registerToolboxCategoryCallback('CAT_' + id, () => S_.info.palette[id].map((b) => block(localize(b))));
+    return 'CAT_' + id;
+  };
+  if (tab === 'ftc') {
+    add('My Robot', '#2b5d8a', robot.length
+      ? robot.flatMap((d) => [label(d.label), ...d.blocks.map(block)])
+      : [label('Create a robot configuration to get'), label('ready-made blocks for your devices here.')]);
+  }
+  for (const [id, [name, colour, where]] of Object.entries(categories)) {
+    if (where !== tab || id === 'custom') continue;
+    add(name, colour, id === 'variables' || id === 'methods' ? id.toUpperCase() : dynamic(id));
+  }
+  if (tab === 'custom') {
+    for (const [id, items] of Object.entries(palette)) {
+      if (!id.startsWith('custom:')) continue;
+      const first = Env.specs[(Array.isArray(items[0]) ? items[0][0] : items[0]).type];
+      add(id.slice(7), first.colour, dynamic(id));
+    }
+    add('+ New block', '#888888', 'NEWBLOCK');
+  }
+  return {kind: 'categoryToolbox', contents: cats};
+}
+
+function showPalette(tab) {
+  S_.tab = tab;
+  $('#palette-tabs').replaceChildren(...TABS.map(([id, name, colour]) => el('button', {
+    role: 'tab', 'aria-selected': String(id === tab), style: `--tab:${colour}`, onclick: () => showPalette(id)}, name)));
+  ws.updateToolbox(toolbox(tab));
+  document.querySelectorAll('.blocklyToolboxCategory').forEach((row, i) => {
+    row.style.borderLeftColor = ws.getToolbox().getToolboxItems()[i].getColour();
+  });
+}
+
+function variableBlocks() {
+  const names = [...new Set(declared(ws).map((v) => v.name))];
+  const out = (S_.info.palette.variables || []).map(block);
+  if (names.length) out.push(label('In this file'));
+  for (const n of names) {
+    out.push(block({type: 'java_name', fields: {NAME: n}}));
+    if (names.length < 25) out.push(block({type: 'java_set', fields: {VAR: n, OP: '='}, inputs: {VALUE: {shadow: {type: 'java_number', fields: {V: '0'}}}}}));
+  }
+  return out;
+}
+
+function methodBlocks() {
+  const out = (S_.info.palette.methods || []).map(block);
+  const mine = ws.getAllBlocks(false).filter((b) => b.type === 'java_method' && !['runOpMode', 'init', 'loop', 'start', 'stop', 'init_loop'].includes(b.getFieldValue('NAME')));
+  if (mine.length) out.push(label('In this file'));
+  for (const m of mine) {
+    // Commas inside <...> belong to a type, not to the list of parameters.
+    const params = m.getFieldValue('PARAMS').replace(/<[^()]*>/g, '').trim();
+    const state = {fields: {NAME: m.getFieldValue('NAME')}, extraState: {n: params ? params.split(',').length : 0, o: 0}};
+    out.push(block({type: 'java_call_stmt', ...state}));
+    if (m.getFieldValue('TYPE') !== 'void') out.push(block({type: 'java_call', ...state}));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- blocks -> Java
+
+const rootBlock = () => ws.getTopBlocks(false).find((b) => b.type === 'java_file');
+
+/** Runs file work one piece at a time, in order. */
+function queue(fn) {
+  const next = S_.busy.then(fn);
+  S_.busy = next.catch(() => {});
+  return next;
+}
+
+let addImports = false;
+
+const fromBlocks = later(async () => {
+  const root = rootBlock(), seq = ++S_.seq;
+  if (!root) return;
+  const state = blockState(false);
+  try {
+    const got = await api('generate', {block: state});
+    if (seq !== S_.seq) return;
+    if (addImports && got.missing.length) {
+      insertImports(got.missing);   // fires a change, which brings us back here
+      return;
+    }
+    setJava(got.text);
+    showErrors(got.errors, false);
+    checkDevices();
+    save();
+  } catch (e) {
+    status(e.message, true);
+  }
+}, 60);
+
+function insertImports(names) {
+  const root = rootBlock();
+  const top = [];
+  for (let b = root.getInputTargetBlock('BODY'); b; b = b.getNextBlock()) top.push(b);
+  let at = top.filter((b) => b.type === 'java_import').pop() || top.find((b) => b.type === 'java_package');
+  Blockly.Events.setGroup(S_.group || true);
+  for (const name of names) {
+    const b = Blockly.serialization.blocks.append({type: 'java_import', fields: {NAME: name}}, ws, {recordUndo: true});
+    (at ? at.nextConnection : root.getInput('BODY').connection).connect(b.previousConnection);
+    at = b;
+  }
+  Blockly.Events.setGroup(false);
+  status('Added ' + names.map((n) => 'import ' + n).join(', '));
+}
+
+function onBlocks(e) {
+  if (S_.loading || e.isUiEvent || !S_.path || e.type === Blockly.Events.FINISHED_LOADING) return;
+  if (e.type === Blockly.Events.BLOCK_CHANGE && ['collapsed', 'inline', 'disabled'].includes(e.element)) return;
+  addImports = e.recordUndo;   // replayed by undo: leave the imports alone
+  S_.group = e.group;
+  fromText.cancel();
+  fromBlocks();
+}
+
+/** Replaces only the part of the Java that differs, so the cursor and scrolling stay put. */
+function setJava(text) {
+  const old = cm.getValue();
+  if (old === text) return;
+  let a = 0, z = 0;
+  const max = Math.min(old.length, text.length);
+  while (a < max && old[a] === text[a]) a++;
+  while (z < max - a && old[old.length - 1 - z] === text[text.length - 1 - z]) z++;
+  cm.replaceRange(text.slice(a, text.length - z), cm.posFromIndex(a), cm.posFromIndex(old.length - z), 'blocks');
+  const from = cm.posFromIndex(a).line, to = cm.posFromIndex(text.length - z).line;
+  for (let l = from; l <= Math.min(to, from + 200); l++) {
+    const h = cm.addLineClass(l, 'background', 'line-changed');
+    setTimeout(() => cm.removeLineClass(h, 'background', 'line-changed'), 900);
+  }
+  cm.scrollIntoView({from: {line: from, ch: 0}, to: {line: Math.min(to, from + 10), ch: 0}}, 60);
+}
+
+// ---------------------------------------------------------------- Java -> blocks
+
+const fromText = later(async () => {
+  const text = cm.getValue(), seq = ++S_.seq;
+  try {
+    const got = await api('parse', {text});
+    if (seq !== S_.seq) return;
+    showErrors(got.errors, !got.block);
+    if (got.block) updateBlocks(got.block);
+  } catch (e) {
+    status(e.message, true);
+  }
+}, 250);
+
+const blockState = (saveIds) => unnest(Blockly.serialization.blocks.save(rootBlock(), {addCoordinates: false, saveIds}));
+
+/** Brings the blocks in line with newly parsed Java, keeping folds, scrolling and loose blocks. */
+function updateBlocks(root) {
+  if (!rootBlock()) return showBlocks(root, true);
+  S_.loading = true;
+  Blockly.Events.disable();
+  let done = false;
+  try {
+    patch(ws, blockState(true), root);
+    done = look(blockState(false)) === look(root);
+  } catch (e) {
+    console.warn('Could not update in place, redrawing.', e);
+  } finally {
+    Blockly.Events.enable();
+    S_.loading = false;
+  }
+  if (!done) return showBlocks(root, true);
+  ws.clearUndo();
+  checkDevices();
+}
+
+/** Names the methods and classes that are folded, to fold them again after a reload. */
+function foldKey(b) {
+  const parts = [];
+  for (let p = b; p; p = p.getSurroundParent()) parts.push(p.type + ':' + (p.getFieldValue('NAME') || ''));
+  return parts.join('/');
+}
+
+function showBlocks(root, keepView) {
+  const m = ws.getMetrics();
+  const folded = keepView ? new Set(ws.getAllBlocks(false).filter((b) => b.isCollapsed()).map(foldKey)) : new Set();
+  const loose = keepView ? ws.getTopBlocks(true).filter((b) => b.type !== 'java_file')
+    .map((b) => Blockly.serialization.blocks.save(b, {addCoordinates: true})) : [];
+  const at = {x: ws.scrollX, y: ws.scrollY};
+  S_.loading = true;
+  Blockly.Events.disable();
+  try {
+    ws.clear();
+    Blockly.serialization.workspaces.load({blocks: {languageVersion: 0, blocks: [{...nest(root), x: 20, y: 20}, ...loose]}}, ws, {recordUndo: false});
+    if (folded.size) for (const b of ws.getAllBlocks(false)) if (folded.has(foldKey(b))) b.setCollapsed(true);
+  } finally {
+    Blockly.Events.enable();
+    S_.loading = false;
+  }
+  ws.clearUndo();
+  if (keepView && m.contentHeight) ws.scroll(at.x, at.y);
+  else goTop();
+  checkDevices();
+}
+
+const goTop = () => ws.scroll(0, 0);   // the file block sits at (20, 20)
+
+function showErrors(errors, pause) {
+  for (const e of S_.errors) cm.removeLineClass(e.handle, 'background', 'line-error');
+  S_.errors = errors.map((e) => ({...e, handle: cm.addLineClass(Math.min(e.line, cm.lineCount()) - 1, 'background', 'line-error')}));
+  const st = $('#st-java');
+  st.textContent = errors.length ? `Java: line ${errors[0].line}, ${errors[0].message}` : 'Java: no syntax errors';
+  st.classList.toggle('bad', errors.length > 0);
+  $('#paused').hidden = !pause;
+  if (pause) $('#paused-text').textContent = `Line ${errors[0].line} of the Java is not complete (${errors[0].message}). The blocks come back as soon as it is fixed.`;
+}
+
+/** Warns about hardwareMap names that no robot configuration contains. */
+function checkDevices() {
+  const known = new Set(Env.devices.map((d) => d.name));
+  for (const b of ws.getAllBlocks(false)) {
+    const name = b.getField('CONFIG') && b.getFieldValue('CONFIG');
+    if (name === null || name === false) continue;
+    b.setWarningText(known.size && !known.has(name) ? `“${name}” is not in any robot configuration of this project.` : null);
+  }
+}
+
+// ---------------------------------------------------------------- files
+
+function showSaved() {
+  const dirty = S_.path && cm.getValue() !== S_.saved;
+  $('#st-save').textContent = !S_.path ? '' : dirty ? 'Saving…' : 'Saved';
+}
+
+const save = later(() => saveNow().catch((e) => status(e.message, true)), 250);
+
+/** Writes the open file if it changed. */
+function saveNow() {
+  save.cancel();
+  return queue(async () => {
+    const path = S_.path, text = cm.getValue();
+    if (!path || text === S_.saved) return showSaved();
+    const got = await api('write', {path, text, stamp: S_.stamp});
+    if (path !== S_.path) return;
+    if (got.conflict) return conflict(path, text);
+    S_.stamp = got.stamp;
+    S_.saved = text;
+    showSaved();
+  });
+}
+
+async function conflict(path, text) {
+  const mine = await dialog('The file changed', el('p', {}, `${path.split('/').pop()} was changed by another program while you were editing it. Which version do you want to keep?`),
+    [['Keep mine', true], ['Use the other one', false]]);
+  if (mine) {
+    const got = await api('write', {path, text, stamp: 'force'});
+    S_.stamp = got.stamp;
+    S_.saved = text;
+    showSaved();
+  } else if (mine === false) {
+    await loadFile(path, true);
+  } else {
+    S_.asked = text;   // closed without choosing: do not nag until something changes
+  }
+}
+
+/** Sends pending edits through before the current file goes away. */
+async function settle() {
+  if (!S_.path) return;
+  if (fromBlocks.pending()) {
+    fromBlocks.cancel();
+    S_.seq++;
+    const got = await api('generate', {block: blockState(false)});
+    setJava(got.text);
+  }
+  await saveNow();
+}
+
+async function openFile(path) {
+  await settle();
+  showView('code');   // first, so the blocks can be laid out at their real size
+  await queue(() => loadFile(path, false));
+}
+
+async function loadFile(path, keepView) {
+  const got = await api('read', {path});
+  fromBlocks.cancel(); fromText.cancel(); save.cancel();
+  S_.seq++;
+  Object.assign(S_, {path, stamp: got.stamp, saved: got.text, asked: null});
+  $('#welcome').hidden = true;
+  cm.operation(() => {
+    if (keepView) setJava(got.text);
+    else { cm.setValue(got.text); cm.clearHistory(); }
+  });
+  cm.refresh();
+  Blockly.svgResize(ws);
+  if (got.block) (keepView ? updateBlocks(got.block) : showBlocks(got.block, false));
+  else if (!keepView) { S_.loading = true; ws.clear(); ws.clearUndo(); setTimeout(() => { S_.loading = false; }); }
+  showErrors(got.errors, !got.block);
+  $('#java-title').textContent = path.split('/').pop();
+  $('#st-file').textContent = path;
+  document.title = path.split('/').pop() + ' - FTC Blocks';
+  showSaved();
+  drawTree();
+  status('Ready');
+}
+
+/** Notices when Android Studio or git changes the open file. */
+async function watch() {
+  if (S_.path && !document.hidden && !$('.shade')) {
+    await queue(async () => {
+      const path = S_.path;
+      const {stamp} = await api('stamp', {path});
+      if (path !== S_.path || !stamp || stamp === S_.stamp || fromBlocks.pending() || fromText.pending()) return;
+      const text = cm.getValue();
+      if (text === S_.saved) {
+        await loadFile(path, true);
+        status('Reloaded: the file was changed by another program.');
+      } else if (S_.asked !== text) {
+        await conflict(path, text);
+      }
+    }).catch((e) => status(e.message, true));
+  }
+  setTimeout(watch, 1500);
+}
+
+function drawTree() {
+  const box = $('#tree');
+  if (!S_.project) return box.replaceChildren(el('p', {}, 'No project is open.'));
+  const p = S_.project, byPkg = new Map();
+  for (const f of p.java) {
+    const dir = f.slice(p.base ? p.base.length + 1 : 0).split('/').slice(0, -1).join('.');
+    byPkg.set(dir, [...(byPkg.get(dir) || []), f]);
+  }
+  const item = (path, cls, go, current) => el('button', {className: cls, title: path, 'aria-current': String(current), onclick: () => guard(() => go(path))}, path.split('/').pop());
+  box.replaceChildren(
+    el('h3', {}, 'Robot configurations'),
+    ...(p.configs.length ? p.configs.map((c) => item(c, 'xml', openConfig, c === Cfg.path)) : [el('p', {}, 'None yet.')]),
+    el('h3', {}, 'Java files'),
+    ...[...byPkg].flatMap(([dir, files]) => [
+      el('div', {className: 'pkg'}, dir.replace('org.firstinspires.ftc.', '') || '(top folder)'),
+      ...files.map((f) => item(f, '', openFile, f === S_.path)),
+    ]));
+}
+
+function useProject(got) {
+  S_.info = {...S_.info, ...got};
+  S_.project = got.project;
+  Env.nameKinds = S_.info.nameKinds;
+  Env.devices = got.project?.devices || [];
+  defineBlocks(S_.info.specs);
+  showPalette(S_.tab);
+  drawTree();
+  if (got.blockErrors?.length) say('My Blocks', got.blockErrors.join('\n'));
+}
+
+async function openProject(path) {
+  if (!path) return;
+  await settle();
+  const got = await api('open', {path});
+  S_.path = null;
+  Cfg.close();
+  S_.loading = true;
+  ws.clear();
+  useProject(got);
+  setTimeout(() => { S_.loading = false; });
+  cm.setValue('');
+  document.title = got.project.name + ' - FTC Blocks';
+  $('#st-file').textContent = got.project.root;
+  drawWelcome();
+  status(`Opened ${got.project.name}`);
+}
+
+async function chooseProject() {
+  if (S_.info.native) return openProject((await api('pick')).path);
+  const path = el('input', {type: 'text', spellcheck: false, 'aria-label': 'Folder'});
+  const list = el('div', {className: 'folders has-scrollbar'});
+  const go = async (to) => {
+    try {
+      const got = await api('browse', {path: to});
+      path.value = got.path;
+      const sep = got.path.includes('\\') ? '\\' : '/';
+      const join = (d) => (got.path.endsWith(sep) ? got.path : got.path + sep) + d;
+      list.replaceChildren(
+        ...(got.parent ? [el('button', {type: 'button', onclick: () => go(got.parent)}, '↑ Up one folder')] : []),
+        ...got.drives.map((d) => el('button', {type: 'button', onclick: () => go(d)}, '🖴 ' + d)),
+        ...got.dirs.map((d) => el('button', {type: 'button', onclick: () => go(join(d))}, '📁 ' + d)));
+      list.scrollTop = 0;
+    } catch (e) {
+      list.replaceChildren(el('p', {className: 'bad'}, e.message));
+    }
+  };
+  await go(S_.project ? S_.project.root : '');
+  const picked = await dialog('Open project', el('div', {},
+    el('p', {}, 'Choose your FtcRobotController (or TeamCode) folder.'),
+    el('div', {className: 'row'}, path, el('button', {type: 'button', onclick: () => go(path.value)}, 'Go')), list),
+  [['Open this folder', () => path.value], ['Cancel', null]], 520);
+  await openProject(picked);
+}
+
+function needProject() {
+  if (!S_.project) throw new Error('Open a project first.');
+}
+
+async function newFile(kind) {
+  needProject();
+  await settle();
+  const config = kind === 'config';
+  const type = el('select', {}, Object.entries(S_.info.kinds).map(([k, v]) => el('option', {value: k}, v)));
+  const name = el('input', {type: 'text', spellcheck: false, value: config ? 'robot' : 'MyOpMode'});
+  const pkg = el('select', {}, S_.project.packages.map((p) => el('option', {value: p, selected: p === 'org.firstinspires.ftc.teamcode'}, p)));
+  const error = el('p', {className: 'bad wide', hidden: true});
+  const got = await dialog(config ? 'New robot configuration' : 'New Java file', el('div', {className: 'form'},
+    config ? null : [el('label', {}, 'Kind'), type],
+    el('label', {}, 'Name'), name,
+    config ? null : [el('label', {}, 'Package'), pkg], error),
+  [['Create', async () => {
+    try {
+      return await api('create', {kind: config ? 'config' : type.value, name: name.value.trim(), package: pkg.value});
+    } catch (e) {
+      error.hidden = false;
+      error.textContent = e.message;
+    }
+  }], ['Cancel', null]]);
+  if (!got) return;
+  S_.project = got.project;
+  Env.devices = got.project.devices;
+  await (config ? openConfig : openFile)(got.path);
+  await refreshBlocks();
+}
+
+/** Fetches palettes again, e.g. after the configuration or the user's own blocks changed. */
+async function refreshBlocks() {
+  const got = await api('blocks');
+  S_.info = {...S_.info, ...got};
+  Env.devices = S_.project.devices;
+  defineBlocks(got.specs);
+  showPalette(S_.tab);
+}
+
+function drawWelcome() {
+  const w = $('#welcome');
+  w.hidden = !!S_.path;
+  const p = S_.project;
+  w.replaceChildren(
+    el('h1', {}, p ? p.name : 'Program your FTC robot with blocks and Java'),
+    el('p', {}, p ? 'Choose a file on the left, or start a new one.' : 'Open the FtcRobotController folder you use in Android Studio. Everything you build with blocks is written to your Java files as you go.'),
+    el('div', {className: 'links'}, p
+      ? [el('button', {onclick: () => run('new')}, 'New Java file…'), el('button', {onclick: () => run('newConfig')}, 'New robot configuration…')]
+      : el('button', {onclick: () => run('open')}, 'Open project…')),
+    !p && S_.info.recent.length ? el('div', {className: 'recent'}, el('h2', {}, 'Recent projects'),
+      S_.info.recent.map((r) => el('button', {onclick: () => guard(() => openProject(r))}, r))) : null);
+}
+
+// ---------------------------------------------------------------- commands
+
+function showView(which) {
+  for (const id of ['code', 'config']) {
+    $('#tab-' + id).setAttribute('aria-selected', String(id === which));
+    $('#view-' + id).hidden = id !== which;
+  }
+  if (which === 'code') { Blockly.svgResize(ws); cm.refresh(); } else Blockly.hideChaff();
+}
+
+function layout(cls) {
+  const v = $('#view-code');
+  v.classList.remove('only-blocks', 'only-java');
+  if (cls) v.classList.add(cls);
+  Blockly.svgResize(ws);
+  cm.refresh();
+}
+
+const FOLDABLE = ['java_method', 'java_constructor'];
+
+const COMMANDS = {
+  open: chooseProject,
+  new: () => newFile('java'),
+  newConfig: () => newFile('config'),
+  save: async () => { await settle(); status('Saved'); },
+  undo: () => (cm.hasFocus() ? cm.undo() : ws.undo(false)),
+  redo: () => (cm.hasFocus() ? cm.redo() : ws.undo(true)),
+  viewBoth: () => layout(''),
+  viewBlocks: () => layout('only-blocks'),
+  viewJava: () => layout('only-java'),
+  collapse: () => { ws.getAllBlocks(false).filter((b) => FOLDABLE.includes(b.type)).forEach((b) => b.setCollapsed(true)); goTop(); },
+  expand: () => ws.getAllBlocks(false).forEach((b) => b.isCollapsed() && b.setCollapsed(false)),
+  top: goTop,
+  custom: () => { needProject(); return customDialog(); },
+  find: async () => {
+    const what = await askText('Find a block', 'Text on the block:', S_.find || '');
+    if (!what) return;
+    S_.find = what;
+    const hits = ws.getAllBlocks(true).filter((b) => b.type !== 'java_file' && b.inputList.some((i) => i.fieldRow.some((f) => f.getText().toLowerCase().includes(what.toLowerCase()))));
+    if (!hits.length) return status(`Nothing found for “${what}”`);
+    const now = hits.indexOf(Blockly.common.getSelected());
+    const b = hits[(now + 1) % hits.length];
+    for (let p = b; p; p = p.getParent()) if (p.isCollapsed()) p.setCollapsed(false);
+    ws.centerOnBlock(b.id);
+    Blockly.common.setSelected(b);
+    status(`${hits.indexOf(b) + 1} of ${hits.length} for “${what}”. Find again for the next one.`);
+  },
+  help: () => dialog('How it works', el('div', {},
+    el('p', {}, 'Blocks and Java are two views of the same file. Change either one and the other follows; the file is saved as you go, so Android Studio always has your latest code.'),
+    el('p', {}, 'Untouched code keeps its exact formatting and comments. Java that has no block of its own appears as a grey “Java” block you can click to edit.'),
+    el('p', {}, 'Right-click a block to add a comment, duplicate it or fold it. Loose blocks that are not inside the file block are not part of your code.'),
+    el('p', {}, 'The first time a file is changed, the original is copied to the .ftcblocks/backups folder in your home folder.')), [['OK', true]], 520),
+};
+
+const run = (name) => guard(() => COMMANDS[name]());
+
+// ---------------------------------------------------------------- start
+
+function setUp() {
+  Blockly.dialog.setAlert((m, cb) => say('FTC Blocks', m).then(cb));
+  Blockly.dialog.setConfirm((m, cb) => ask('FTC Blocks', m).then((v) => cb(!!v)));
+  Blockly.dialog.setPrompt((m, v, cb) => askText('FTC Blocks', m, v).then(cb));
+  const theme = Blockly.Theme.defineTheme('seven', {
+    name: 'seven', base: Blockly.Themes.Classic,
+    fontStyle: {family: '"Segoe UI", "Noto Sans", sans-serif', size: 10.5, weight: 'normal'},
+    componentStyles: {scrollbarColour: '#b4c3d6', scrollbarOpacity: .9, insertionMarkerColour: '#000', insertionMarkerOpacity: .25},
+  });
+  ws = Blockly.inject('blockly', {
+    toolbox: {kind: 'categoryToolbox', contents: [{kind: 'category', name: ' ', contents: []}]},
+    media: 'vendor/blockly/media/', theme, renderer: 'geras', sounds: false, trashcan: true, comments: true,
+    grid: {spacing: 24, length: 2, colour: '#d5e0ec', snap: false},
+    zoom: {controls: true, wheel: false, startScale: .95, maxScale: 2, minScale: .3},
+    move: {wheel: true, scrollbars: true, drag: true},
+  });
+  ws.registerToolboxCategoryCallback('VARIABLES', variableBlocks);
+  ws.registerToolboxCategoryCallback('METHODS', methodBlocks);
+  ws.registerToolboxCategoryCallback('NEWBLOCK', () => [
+    label('Make a block from any line of Java,'), label('on a tab and in a colour you choose.'),
+    {kind: 'button', text: 'Make or edit my blocks…', callbackkey: 'custom'}]);
+  ws.registerButtonCallback('custom', () => run('custom'));
+  ws.addChangeListener(onBlocks);
+  // Values have no line of their own in Java, so a comment on them would be lost.
+  const item = Blockly.ContextMenuRegistry.registry.getItem('blockComment'), when = item.preconditionFn;
+  item.preconditionFn = (scope, e) => (scope.block?.outputConnection ? 'hidden' : when(scope, e));
+
+  cm = CodeMirror($('#java'), {mode: 'text/x-java', lineNumbers: true, indentUnit: 4, matchBrackets: true, autoCloseBrackets: true, styleActiveLine: true,
+    extraKeys: {Tab: (c) => (c.somethingSelected() ? c.indentSelection('add') : c.replaceSelection('    ', 'end'))}});
+  cm.getInputField().setAttribute('aria-label', 'Java code');
+  cm.on('change', (_, change) => {
+    if (change.origin === 'blocks' || change.origin === 'setValue' || !S_.path) return;
+    fromBlocks.cancel();
+    showSaved();
+    fromText();
+    save();
+  });
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-do]');
+    if (!b) return;
+    document.activeElement?.blur();   // closes the menu
+    run(b.dataset.do);
+  });
+  $('#tab-code').onclick = () => showView('code');
+  $('#tab-config').onclick = () => guard(async () => {
+    if (!Cfg.path && S_.project?.configs.length) await openConfig(S_.project.configs[0]);
+    else { Cfg.draw(); showView('config'); }
+  });
+  $('#paused-go').onclick = () => { layout(''); cm.setCursor(S_.errors[0].line - 1, 0); cm.scrollIntoView(null, 100); cm.focus(); };
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || $('.shade')) return;
+    const key = {s: 'save', o: 'open', f: 'find'}[e.key.toLowerCase()];
+    if (!key || (key === 'find' && cm.hasFocus())) return;
+    e.preventDefault();
+    run(key);
+  });
+  $('#split').onpointerdown = (e) => {
+    const box = $('#view-code').getBoundingClientRect(), bar = e.currentTarget;
+    bar.setPointerCapture(e.pointerId);
+    bar.onpointermove = (m) => {
+      const part = Math.min(.85, Math.max(.2, (m.clientX - box.left) / box.width));
+      $('#blocks-pane').style.flex = `1 1 ${part * 100}%`;
+      $('#java-pane').style.flex = `1 1 ${100 - part * 100}%`;
+      Blockly.svgResize(ws);
+    };
+    bar.onpointerup = () => { bar.onpointermove = null; cm.refresh(); };
+  };
+  window.addEventListener('beforeunload', (e) => {
+    if (S_.path && (fromBlocks.pending() || cm.getValue() !== S_.saved)) e.preventDefault();
+  });
+}
+
+guard(async () => {
+  setUp();
+  S_.info = await api('start');
+  useProject(S_.info);
+  drawWelcome();
+  if (S_.project) $('#st-file').textContent = S_.project.root;
+  watch();
+});

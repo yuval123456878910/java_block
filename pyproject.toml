@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ftcblocks"
+version = "0.1.0"
+description = "Edit FTC Java code as blocks, with the Java updated as you go"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "tree-sitter>=0.23",
+    "tree-sitter-java>=0.23,<0.24",
+    "pywebview>=5",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+ftcblocks = "ftcblocks.__main__:main"
+
+[tool.setuptools]
+packages = ["ftcblocks"]
+
+[tool.setuptools.package-data]
+ftcblocks = ["web/**/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FTC Blocks</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="vendor/7css/7.css">
+<link rel="stylesheet" href="vendor/codemirror/codemirror.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<ul role="menubar" id="menu">
+  <li role="menuitem" tabindex="0" aria-haspopup="true">File
+    <ul role="menu">
+      <li role="menuitem"><button data-do="open">Open project… <span>Ctrl+O</span></button></li>
+      <li role="menuitem"><button data-do="new">New Java file…</button></li>
+      <li role="menuitem"><button data-do="newConfig">New robot configuration…</button></li>
+      <li role="menuitem"><button data-do="save">Save <span>Ctrl+S</span></button></li>
+    </ul>
+  </li>
+  <li role="menuitem" tabindex="0" aria-haspopup="true">Edit
+    <ul role="menu">
+      <li role="menuitem"><button data-do="undo">Undo <span>Ctrl+Z</span></button></li>
+      <li role="menuitem"><button data-do="redo">Redo <span>Ctrl+Y</span></button></li>
+      <li role="menuitem"><button data-do="find">Find a block… <span>Ctrl+F</span></button></li>
+      <li role="menuitem"><button data-do="custom">My blocks…</button></li>
+    </ul>
+  </li>
+  <li role="menuitem" tabindex="0" aria-haspopup="true">View
+    <ul role="menu">
+      <li role="menuitem"><button data-do="viewBoth">Blocks and Java</button></li>
+      <li role="menuitem"><button data-do="viewBlocks">Blocks only</button></li>
+      <li role="menuitem"><button data-do="viewJava">Java only</button></li>
+      <li role="menuitem"><button data-do="collapse">Collapse methods</button></li>
+      <li role="menuitem"><button data-do="expand">Expand everything</button></li>
+      <li role="menuitem"><button data-do="top">Go to the top</button></li>
+    </ul>
+  </li>
+  <li role="menuitem" tabindex="0" aria-haspopup="true">Help
+    <ul role="menu">
+      <li role="menuitem"><button data-do="help">How it works</button></li>
+    </ul>
+  </li>
+</ul>
+
+<main>
+  <aside class="pane" id="side">
+    <h2>Project</h2>
+    <div class="pane-tools">
+      <button data-do="open">Open…</button><button data-do="new">New…</button>
+    </div>
+    <div id="tree" class="has-scrollbar"></div>
+  </aside>
+
+  <section class="tabs" id="work">
+    <menu role="tablist" aria-label="Views">
+      <button role="tab" id="tab-code" aria-controls="view-code" aria-selected="true">Code</button>
+      <button role="tab" id="tab-config" aria-controls="view-config" aria-selected="false">Robot Configuration</button>
+    </menu>
+
+    <article role="tabpanel" id="view-code" aria-labelledby="tab-code">
+      <div id="blocks-pane">
+        <div id="palette-tabs" role="tablist" aria-label="Block palettes"></div>
+        <div id="blockly"></div>
+        <div id="paused" hidden><div class="window active"><div class="title-bar"><div class="title-bar-text">Blocks are paused</div></div>
+          <div class="window-body has-space"><p id="paused-text"></p><button id="paused-go">Show me</button></div></div></div>
+      </div>
+      <div id="split" role="separator" aria-label="Resize panes"></div>
+      <div id="java-pane"><h2 id="java-title">Java</h2><div id="java"></div></div>
+      <div id="welcome"></div>
+    </article>
+
+    <article role="tabpanel" id="view-config" aria-labelledby="tab-config" hidden></article>
+  </section>
+</main>
+
+<div class="status-bar">
+  <p class="status-bar-field" id="st-msg" role="status">Ready</p>
+  <p class="status-bar-field" id="st-file"></p>
+  <p class="status-bar-field" id="st-java"></p>
+  <p class="status-bar-field" id="st-save"></p>
+</div>
+<div id="dialogs"></div>
+
+<script src="vendor/blockly/blockly_compressed.js"></script>
+<script src="vendor/blockly/en.js"></script>
+<script src="vendor/codemirror/codemirror.js"></script>
+<script src="vendor/codemirror/clike.js"></script>
+<script src="vendor/codemirror/matchbrackets.js"></script>
+<script src="vendor/codemirror/closebrackets.js"></script>
+<script src="vendor/codemirror/active-line.js"></script>
+<script src="ui.js"></script>
+<script src="blocks.js"></script>
+<script src="config.js"></script>
+<script src="custom.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,295 @@
+"""Finding, reading and writing the files of an FTC (TeamCode) project."""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
+import time
+from pathlib import Path
+
+from . import config, specs
+
+HOME = Path(os.environ.get("FTCBLOCKS_HOME", Path.home() / ".ftcblocks"))
+SKIP = {"build", ".git", ".gradle", ".idea", "node_modules", "libs"}
+CUSTOM_FILE = "ftc-blocks.json"
+
+
+class ProjectError(Exception):
+    pass
+
+
+def stamp(data):
+    return hashlib.sha1(data).hexdigest()
+
+
+def write_atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".ftcblocks-")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        if path.exists():
+            shutil.copymode(path, tmp)
+        else:
+            os.chmod(tmp, 0o644)
+        for attempt in range(5):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:   # Windows: another program has the file open for a moment
+                if attempt == 4:
+                    raise
+                time.sleep(0.05)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+NEW_FILES = {
+    "teleop": ("TeleOp (linear)", """package {package};
+
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+
+@TeleOp(name = "{name}", group = "Linear OpMode")
+public class {name} extends LinearOpMode {
+
+    @Override
+    public void runOpMode() {
+        telemetry.addData("Status", "Initialized");
+        telemetry.update();
+        waitForStart();
+
+        while (opModeIsActive()) {
+            telemetry.addData("Status", "Running");
+            telemetry.update();
+        }
+    }
+}
+"""),
+    "iterative": ("TeleOp (iterative)", """package {package};
+
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+
+@TeleOp(name = "{name}", group = "Iterative OpMode")
+public class {name} extends OpMode {
+
+    @Override
+    public void init() {
+        telemetry.addData("Status", "Initialized");
+    }
+
+    @Override
+    public void loop() {
+        telemetry.addData("Status", "Running");
+    }
+}
+"""),
+    "auto": ("Autonomous", """package {package};
+
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+
+@Autonomous(name = "{name}", group = "Robot")
+public class {name} extends LinearOpMode {
+
+    @Override
+    public void runOpMode() {
+        telemetry.addData("Status", "Ready");
+        telemetry.update();
+        waitForStart();
+
+        if (opModeIsActive()) {
+            sleep(1000);
+        }
+    }
+}
+"""),
+    "hardware": ("Robot hardware class", """package {package};
+
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.HardwareMap;
+
+public class {name} {
+    public DcMotor leftDrive;
+
+    public {name}(HardwareMap hardwareMap) {
+        leftDrive = hardwareMap.get(DcMotor.class, "left_drive");
+    }
+}
+"""),
+    "class": ("Empty class", """package {package};
+
+public class {name} {
+}
+"""),
+}
+
+
+class Project:
+    def __init__(self, path):
+        root = Path(path).expanduser().resolve()
+        if not root.is_dir():
+            raise ProjectError(f"“{path}” is not a folder.")
+        # Opening a folder inside TeamCode still finds the whole module.
+        for p in (root, *root.parents):
+            if (p / "src/main/java").is_dir():
+                root = p.parent if (p.parent / "settings.gradle").exists() or (p.parent / "settings.gradle.kts").exists() else p
+                break
+        self.root = root
+        self.backed_up = set()
+        self.module = next((m for m in (root / "TeamCode", root) if (m / "src/main/java").is_dir()), None)
+        self.xml_dir = (self.module or root) / "src/main/res/xml"
+        self.java_dir = self.module / "src/main/java" if self.module else root
+        if not self.java_files():
+            if self.module is None:
+                raise ProjectError("No Java files here. Open the FtcRobotController folder, or its TeamCode folder.")
+
+    # ---- paths
+
+    def rel(self, p):
+        return p.relative_to(self.root).as_posix()
+
+    def path(self, rel, suffixes=(".java", ".xml")):
+        p = (self.root / rel).resolve()
+        if not p.is_relative_to(self.root) or p.suffix.lower() not in suffixes:
+            raise ProjectError("That file is not part of this project.")
+        return p
+
+    # ---- listing
+
+    def java_files(self):
+        out = []
+        for d, dirs, files in os.walk(self.java_dir):
+            dirs[:] = sorted(x for x in dirs if x not in SKIP and not x.startswith("."))
+            out += [Path(d) / f for f in sorted(files) if f.endswith(".java")]
+            if len(out) > 5000:
+                break
+        return out
+
+    def configs(self):
+        out = []
+        for p in sorted(self.xml_dir.glob("*.xml")) if self.xml_dir.is_dir() else ():
+            try:
+                config.loads(p.read_text("utf-8-sig"))
+            except (config.ConfigError, UnicodeDecodeError):
+                continue   # webcam calibrations and other resources live here too
+            out.append(p)
+        return out
+
+    def devices(self):
+        out = []
+        for p in self.configs():
+            out += [dict(d, config=p.stem) for d in config.devices(config.loads(p.read_text("utf-8-sig"))) if d["name"]]
+        return out
+
+    def info(self):
+        files = [self.rel(p) for p in self.java_files()]
+        base = self.rel(self.java_dir)
+        return dict(root=str(self.root), name=self.root.name, java=files, base="" if base == "." else base,
+                    configs=[self.rel(p) for p in self.configs()], devices=self.devices(), packages=self.packages())
+
+    def packages(self):
+        dirs = sorted({p.parent.relative_to(self.java_dir).as_posix().replace("/", ".") for p in self.java_files()})
+        dirs = [d for d in dirs if d != "."]
+        team = "org.firstinspires.ftc.teamcode"
+        return dirs if team in dirs else [team] + dirs
+
+    # ---- reading and writing
+
+    def read(self, rel):
+        data = self.path(rel).read_bytes()
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise ProjectError("This file is not saved as UTF-8 text, so it cannot be edited safely.") from None
+        return text.replace("\r\n", "\n"), stamp(data)
+
+    def write(self, rel, text, expected):
+        """Saves unless the file changed since it was read. Returns the new stamp, or None on conflict."""
+        p = self.path(rel)
+        old = p.read_bytes() if p.exists() else None
+        if expected != "force" and (stamp(old) if old is not None else None) != expected:
+            return None
+        if old is not None:
+            if b"\r\n" in old:
+                text = text.replace("\n", "\r\n")
+            if old.startswith(b"\xef\xbb\xbf"):
+                text = "\ufeff" + text
+        data = text.encode()
+        if data != old:
+            if old is not None and (p not in self.backed_up or expected == "force"):
+                self._backup(p, old)
+            write_atomic(p, data)
+        return stamp(data)
+
+    def _backup(self, p, data):
+        """Keeps the version from before this session's first change, or one the user chose to replace."""
+        folder = HOME / "backups" / f"{self.root.name}-{stamp(str(self.root).encode())[:8]}"
+        write_atomic(folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{p.name}", data)
+        self.backed_up.add(p)
+
+    def stamp(self, rel):
+        p = self.path(rel)
+        return stamp(p.read_bytes()) if p.exists() else None
+
+    def create(self, kind, name, package):
+        if kind == "config":
+            if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+                raise ProjectError("A configuration name may only use small letters, digits and _, and starts with a letter.")
+            p, text = self.xml_dir / f"{name}.xml", config.dumps(config.default())
+        else:
+            if not re.fullmatch(r"[A-Za-z_]\w*", name):
+                raise ProjectError("A class name may only use letters, digits and _, and starts with a letter.")
+            if not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", package):
+                raise ProjectError("That is not a valid package name.")
+            p = self.java_dir.joinpath(*package.split("."), f"{name}.java")
+            text = NEW_FILES[kind][1].replace("{name}", name).replace("{package}", package)
+        if p.exists():
+            raise ProjectError(f"{p.name} already exists.")
+        write_atomic(p, text.encode())
+        return self.rel(p)
+
+    # ---- the user's own blocks, kept in the project so the whole team shares them
+
+    def custom_blocks(self):
+        p = self.root / CUSTOM_FILE
+        if not p.exists():
+            return []
+        try:
+            data = json.loads(p.read_text("utf-8"))
+            return [b for b in data["blocks"] if isinstance(b, dict)]
+        except (ValueError, KeyError, TypeError):
+            raise ProjectError(f"{CUSTOM_FILE} is damaged; fix or delete it to use your own blocks.") from None
+
+    def save_custom_blocks(self, blocks):
+        write_atomic(self.root / CUSTOM_FILE, (json.dumps(dict(blocks=blocks), indent=2) + "\n").encode())
+
+
+def custom_spec(b):
+    """{label, java, shape, colour, tab} written by the user -> template spec.
+
+    Slots are written $name (socket) or $name:text / $name:motor=leftDrive ... in the label only as %name.
+    """
+    args, java = {}, b["java"].strip()
+    for m in re.finditer(r"\$\$?(\w+)", java):
+        kind = "body" if m[0].startswith("$$") else (b.get("slots") or {}).get(m[1], "value")
+        args[m[1]] = kind
+    label = b["label"].strip()
+    for name in args:
+        mark = ("%%" if args[name] == "body" else "%") + name
+        if not re.search(rf"%{name}\b", label):
+            label += " " + mark
+        elif args[name] == "body":
+            label = re.sub(rf"%+{name}\b", mark, label)
+    colour = b.get("colour", "")
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
+        colour = specs.CATEGORIES["custom"][1]
+    if b.get("shape") not in ("stmt", "expr", "anno"):
+        raise ProjectError("Unknown block shape.")
+    slug = "my_" + hashlib.sha1(java.encode()).hexdigest()[:10]
+    return dict(specs.make_template(slug, "custom", b["shape"], label, java, args, b.get("tip", ""), colour),
+                tab=b.get("tab") or "My Blocks")

@@ -1,0 +1,2 @@
+*.bat text eol=crlf
+ftcblocks/web/vendor/** -diff linguist-vendored

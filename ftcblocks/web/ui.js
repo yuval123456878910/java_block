@@ -1,0 +1,111 @@
+'use strict';
+// Small helpers shared by the other scripts: DOM, server calls, Windows 7 dialogs.
+
+const $ = (sel, root = document) => root.querySelector(sel);
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k in e && k !== 'list' && k !== 'role') e[k] = v;
+    else if (v !== null && v !== false) e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
+  return e;
+}
+
+const TOKEN = location.hash.slice(1) || sessionStorage.getItem('token') || '';
+sessionStorage.setItem('token', TOKEN);   // keeps working after a page reload
+history.replaceState(null, '', location.pathname);
+
+async function api(name, args = {}) {
+  let res;
+  try {
+    res = await fetch('/api/' + name, {method: 'POST', headers: {'X-Token': TOKEN}, body: JSON.stringify(args)});
+  } catch {
+    throw new Error('FTC Blocks is no longer running. Start it again.');
+  }
+  if (res.status === 403) throw new Error('This page has expired. Start FTC Blocks again.');
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+function status(text, bad = false) {
+  const s = $('#st-msg');
+  s.textContent = text;
+  s.classList.toggle('bad', bad);
+}
+
+/** Opens a modal window. buttons: [[label, value | function]]. Resolves with the chosen value (null = closed). */
+function dialog(title, body, buttons = [['OK', true]], width = 440) {
+  return new Promise((resolve) => {
+    const before = document.activeElement;
+    const close = (value) => {
+      shade.remove();
+      if (before && before.isConnected) before.focus({preventScroll: true});
+      resolve(value);
+    };
+    const press = async (value) => {
+      if (typeof value !== 'function') return close(value);
+      const got = await value();         // undefined = stay open (e.g. the form is not valid yet)
+      if (got !== undefined) close(got);
+    };
+    const foot = buttons.map(([label, value], i) =>
+      el('button', {type: 'button', className: i === 0 ? 'default' : '', onclick: () => press(value)}, label));
+    const id = 'dlg' + Math.random().toString(36).slice(2);
+    // 7.css hides .window[role=dialog], so the role goes on the wrapper.
+    const shade = el('div', {className: 'shade', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': id, onkeydown: (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') close(null);
+      if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); foot[0].click(); }
+      if (e.key === 'Tab') {
+        const f = [...shade.querySelectorAll('button,input,select,textarea')].filter((x) => x.offsetParent && !x.disabled);
+        const edge = e.shiftKey ? f[0] : f[f.length - 1];
+        if (document.activeElement === edge) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+      }
+    }},
+    el('div', {className: 'window glass active', style: `--w:${width}px`},
+      el('div', {className: 'title-bar'},
+        el('div', {className: 'title-bar-text', id}, title),
+        el('div', {className: 'title-bar-controls'}, el('button', {'aria-label': 'Close', type: 'button', onclick: () => close(null)}))),
+      el('div', {className: 'window-body has-space'}, body),
+      foot.length ? el('footer', {className: 'window-footer'}, foot) : null));
+    $('#dialogs').append(shade);
+    (shade.querySelector('.window-body input, .window-body textarea, .window-body select') || foot[0] || shade).focus();
+  });
+}
+
+const say = (title, text) => dialog(title, el('p', {}, text));
+const ask = (title, text, yes = 'Yes', no = 'No') => dialog(title, el('p', {}, text), [[yes, true], [no, false]]);
+
+async function askText(title, label, value = '') {
+  const input = el('input', {type: 'text', value, spellcheck: false});
+  setTimeout(() => input.select());
+  return dialog(title, el('label', {}, label, input), [['OK', () => input.value], ['Cancel', null]]);
+}
+
+async function askCode(title, value) {
+  const box = el('textarea', {rows: Math.min(22, Math.max(6, value.split('\n').length + 1)), spellcheck: false});
+  box.value = value;
+  return dialog(title, box, [['OK', () => box.value], ['Cancel', null]], 720);
+}
+
+/** Runs an action and shows a failure instead of losing it. */
+async function guard(fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    console.error(e);
+    status(e.message, true);
+    await say('FTC Blocks', e.message);
+  }
+}
+
+function later(fn, ms) {
+  let t;
+  const run = (...a) => { clearTimeout(t); t = setTimeout(() => { t = 0; fn(...a); }, ms); };
+  run.cancel = () => { clearTimeout(t); t = 0; };
+  run.pending = () => !!t;
+  return run;
+}
