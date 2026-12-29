@@ -198,7 +198,9 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 #ai-log .foot { align-items: center; }
 #ai-log .foot button { min-width: 0; }
 #ai-log .foot .ok { flex: 1; color: #2b7a2b; }
-#ai-setup { padding: 12px; }
+#ai-setup { padding: 12px; overflow: auto; }
+#ai-setup h3 { margin: 18px 0 0; font-size: 13px; font-weight: 600; color: var(--head); }
+#ai .pane-tools button { padding-left: 4px; padding-right: 4px; }
 #ai-form { padding: 8px; border-top: 1px solid var(--line-soft); background: #f1f5fb; }
 #ai-form textarea { width: 100%; font: inherit; resize: vertical; margin-bottom: 6px; }
 #ai-cost { flex: 1; align-self: center; color: #555; }

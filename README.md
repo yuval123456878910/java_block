@@ -45,6 +45,12 @@ browser instead. `--browser` does the same anywhere.
 
 ## AI assistant
 
+There are two ways to use Claude:
+
+- **Claude Code**, for a Claude plan such as Pro or Max. If it is installed, **AI > Open Claude Code** starts it in a
+  terminal window in your project folder, with your own login. Files it changes are reloaded here.
+- **The assistant in the AI pane**, for a Claude Console account. The rest of this section is about this one.
+
 The assistant is Claude. It can read the project's Java files and robot configurations, explain code, and propose
 changes. You see every change first and accept or decline it; accepted ones have an **Undo** button. It checks
 syntax but cannot compile or run code, so test new code with the robot's wheels off the ground.
@@ -67,6 +73,7 @@ files Claude reads are sent to Anthropic; nothing is sent until you connect an a
 | `ftcblocks/convert.py` | Java to blocks (tree-sitter) and blocks to Java |
 | `ftcblocks/config.py` | Robot configuration XML, following the FTC SDK |
 | `ftcblocks/ai.py` | The assistant: talking to Claude, its tools, accepting and undoing changes |
+| `ftcblocks/terminal.py` | Opening the user's own Claude Code |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |
 | `ftcblocks/project.py`, `server.py` | Files, and the local server behind the window |
 | `ftcblocks/web/` | The window: Blockly, CodeMirror and 7.css, all bundled |

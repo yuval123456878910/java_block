@@ -10,7 +10,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ai, combine, config, convert, specs
+from . import ai, combine, config, convert, specs, terminal
 from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, write_atomic
 
 WEB = Path(__file__).parent / "web"
@@ -183,6 +183,10 @@ class App:
         return dict(path=path, project=self.project.info())
 
     # ---- the assistant
+
+    def api_claude_code(self):
+        terminal.open_claude(self._need().root)
+        return {}
 
     def _chat(self):
         self._need()

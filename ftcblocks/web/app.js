@@ -353,6 +353,16 @@ async function watch() {
   setTimeout(watch, 1500);
 }
 
+/** Shows files that another program added or removed, when the user comes back to this window. */
+async function lookForFiles() {
+  const p = S_.project;
+  if (!p) return;
+  const got = await api('refresh'), list = (x) => [...x.java, ...x.configs].join('\n');
+  if (p !== S_.project || list(got) === list(p)) return;
+  S_.project = got;
+  drawTree();
+}
+
 async function lookAtDisk(who = 'another program') {
   if (S_.path && !document.hidden && !$('.shade')) {
     await queue(async () => {
@@ -594,6 +604,12 @@ const COMMANDS = {
   viewJava: () => layout('only-java'),
   combine: combineOpModes,
   assistant: () => Ai.toggle(),
+  claudeCode: async () => {
+    needProject();
+    await settle();
+    await api('claude_code');
+    status('Claude Code opens in its own window. Its changes appear here.');
+  },
   collapseClasses: () => {   // classes inside another class; a file's only class stays open
     ws.getAllBlocks(false).filter((b) => b.type === 'java_class' && b.getSurroundParent()?.type === 'java_class').forEach((b) => b.setCollapsed(true));
     goTop();
@@ -726,6 +742,7 @@ function setUp() {
     };
     bar.onpointerup = () => { bar.onpointermove = null; cm.refresh(); };
   };
+  window.addEventListener('focus', () => lookForFiles().catch((e) => status(e.message, true)));
   window.addEventListener('beforeunload', (e) => {
     if (S_.path && (fromBlocks.pending() || cm.getValue() !== S_.saved)) e.preventDefault();
   });
