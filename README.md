@@ -28,6 +28,7 @@ browser instead. `--browser` does the same anywhere.
   tab and colour. They are saved in `ftc-blocks.json` in the project, so the whole team gets them.
 - **Robot Configuration:** edit the hubs, ports, cameras and Limelight in `TeamCode/src/main/res/xml`. It
   points out duplicate names and ports, and blocks warn when they use a device that is not configured.
+- Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.
 - Missing FTC imports are added when a block needs them.
 
 ## Good to know

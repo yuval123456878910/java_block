@@ -583,6 +583,36 @@ const COMMANDS = {
 
 const run = (name) => guard(() => COMMANDS[name]());
 
+// ---------------------------------------------------------------- zoom
+
+let javaSize = 12.5;
+
+function zoomJava(factor) {
+  javaSize = Math.min(32, Math.max(8, javaSize * factor));
+  cm.getWrapperElement().style.fontSize = javaSize + 'px';
+  cm.refresh();
+}
+
+/** Pinching a trackpad arrives as Ctrl + wheel, except in the Mac window, which sends gesture events. */
+function setUpZoom() {
+  document.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();   // never zoom the whole window; Blockly handles its own area
+    if (e.target.closest('#java')) zoomJava(Math.exp(-Math.max(-50, Math.min(50, e.deltaY)) / 200));
+  }, {passive: false});
+  let last = 1;
+  document.addEventListener('gesturestart', (e) => { e.preventDefault(); last = 1; });
+  document.addEventListener('gesturechange', (e) => {
+    e.preventDefault();
+    const factor = e.scale / last;
+    last = e.scale;
+    if (e.target.closest('#java')) return zoomJava(factor);
+    if (!e.target.closest('#blockly')) return;
+    const at = Blockly.browserEvents.mouseToSvg(e, ws.getParentSvg(), ws.getInverseScreenCTM());
+    ws.zoom(at.x, at.y, Math.log(factor) / Math.log(ws.options.zoomOptions.scaleSpeed));
+  });
+}
+
 // ---------------------------------------------------------------- start
 
 function setUp() {
@@ -598,7 +628,8 @@ function setUp() {
     toolbox: {kind: 'categoryToolbox', contents: [{kind: 'category', name: ' ', contents: []}]},
     media: 'vendor/blockly/media/', theme, renderer: 'geras', sounds: false, trashcan: true, comments: true,
     grid: {spacing: 24, length: 2, colour: '#d5e0ec', snap: false},
-    zoom: {controls: true, wheel: false, startScale: .95, maxScale: 2, minScale: .3},
+    zoom: {controls: true, wheel: true, pinch: true,   // with move.wheel on: two fingers scroll, pinch (Ctrl + wheel) zooms
+      startScale: .95, maxScale: 2, minScale: .3},
     move: {wheel: true, scrollbars: true, drag: true},
   });
   ws.registerToolboxCategoryCallback('VARIABLES', variableBlocks);
@@ -614,6 +645,7 @@ function setUp() {
 
   cm = CodeMirror($('#java'), {mode: 'text/x-java', lineNumbers: true, indentUnit: 4, matchBrackets: true, autoCloseBrackets: true, styleActiveLine: true,
     extraKeys: {Tab: (c) => (c.somethingSelected() ? c.indentSelection('add') : c.replaceSelection('    ', 'end'))}});
+  setUpZoom();
   cm.getInputField().setAttribute('aria-label', 'Java code');
   cm.on('change', (_, change) => {
     if (change.origin === 'blocks' || change.origin === 'setValue' || !S_.path) return;
