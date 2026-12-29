@@ -366,23 +366,55 @@ async function watch() {
   setTimeout(watch, 1500);
 }
 
-function drawTree() {
-  const box = $('#tree');
-  if (!S_.project) return box.replaceChildren(el('p', {}, 'No project is open.'));
-  const p = S_.project, byPkg = new Map();
-  for (const f of p.java) {
-    const dir = f.slice(p.base ? p.base.length + 1 : 0).split('/').slice(0, -1).join('.');
-    byPkg.set(dir, [...(byPkg.get(dir) || []), f]);
+const Folders = {closed: new Set(), root: null, shown: null};   // folders the user folded
+
+/** Project files as nested folders: {dirs: Map(name -> folder), files: [path]} */
+function folderTree(paths) {
+  const root = {dirs: new Map(), files: []};
+  for (const path of paths) {
+    const parts = path.split('/');
+    let at = root;
+    for (const dir of parts.slice(0, -1)) {
+      if (!at.dirs.has(dir)) at.dirs.set(dir, {dirs: new Map(), files: []});
+      at = at.dirs.get(dir);
+    }
+    at.files.push(path);
   }
-  const item = (path, cls, go, current) => el('button', {className: cls, title: path, 'aria-current': String(current), onclick: () => guard(() => go(path))}, path.split('/').pop());
-  box.replaceChildren(
-    el('h3', {}, 'Robot configurations'),
-    ...(p.configs.length ? p.configs.map((c) => item(c, 'xml', openConfig, c === Cfg.path)) : [el('p', {}, 'None yet.')]),
-    el('h3', {}, 'Java files'),
-    ...[...byPkg].flatMap(([dir, files]) => [
-      el('div', {className: 'pkg'}, dir.replace('org.firstinspires.ftc.', '') || '(top folder)'),
-      ...files.map((f) => item(f, '', openFile, f === S_.path)),
-    ]));
+  return root;
+}
+
+function drawTree() {
+  const box = $('#tree'), p = S_.project, top = box.scrollTop;
+  if (!p) return box.replaceChildren(el('p', {}, 'No project is open.'));
+  if (Folders.root !== p.root) Object.assign(Folders, {closed: new Set(), root: p.root, shown: null});
+  const current = $('#view-config').hidden ? S_.path : Cfg.path;
+  if (current && current !== Folders.shown) {   // unfold the way to a newly opened file
+    for (const dir of [...Folders.closed]) if (dir === '' || current.startsWith(dir + '/')) Folders.closed.delete(dir);
+    Folders.shown = current;
+  }
+  const byName = (x, y) => x.localeCompare(y, undefined, {sensitivity: 'base', numeric: true});
+  const file = (path) => el('li', {}, el('button', {
+    className: path.endsWith('.xml') ? 'xml' : '', title: path, 'aria-current': String(path === current),
+    onclick: () => guard(() => (path.endsWith('.xml') ? openConfig : openFile)(path)),
+  }, path.split('/').pop()));
+  const inside = (node, path) => el('ul', {},
+    [...node.dirs].sort(([x], [y]) => byName(x, y)).map(([name, sub]) => folder(name, sub, path ? path + '/' + name : name)),
+    [...node.files].sort(byName).map(file));
+  const folder = (label, node, path) => {
+    // Folders that hold nothing but one other folder share a line, as in Android Studio.
+    while (path && !node.files.length && node.dirs.size === 1) {
+      const [name, sub] = [...node.dirs][0];
+      label += '/' + name;
+      path += '/' + name;
+      node = sub;
+    }
+    return el('li', {}, el('details', {
+      open: !Folders.closed.has(path),
+      ontoggle: (e) => { Folders.closed[e.target.open ? 'delete' : 'add'](path); },
+    }, el('summary', {title: path || p.root}, label.replaceAll('/', '/\u200b')), inside(node, path)));
+  };
+  box.replaceChildren(el('ul', {className: 'folder-tree'}, folder(p.name, folderTree([...p.java, ...p.configs]), '')));
+  box.scrollTop = top;
 }
 
 function useProject(got) {
@@ -501,6 +533,7 @@ function showView(which) {
     $('#tab-' + id).setAttribute('aria-selected', String(id === which));
     $('#view-' + id).hidden = id !== which;
   }
+  drawTree();
   if (which === 'code') { Blockly.svgResize(ws); cm.refresh(); } else Blockly.hideChaff();
 }
 

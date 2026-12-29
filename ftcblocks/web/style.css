@@ -32,8 +32,6 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .pane-tools { display: flex; gap: 4px; padding: 6px; background: #f1f5fb; border-bottom: 1px solid var(--line-soft); }
 .pane-tools button { flex: 1; min-width: 0; }
 #tree { flex: 1; overflow: auto; padding: 6px 4px; }
-#tree h3 { font-size: 12px; font-weight: 400; color: #003399; margin: 8px 6px 2px; }
-#tree h3:first-child { margin-top: 0; }
 #tree button {
   display: block; width: 100%; min-width: 0; min-height: 0; padding: 3px 6px 3px 24px; text-align: left; font: inherit;
   border: 1px solid transparent; border-radius: 3px; background: none; box-shadow: none; position: relative;
@@ -47,7 +45,24 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 #tree button.xml::before { background: linear-gradient(#a5d8ff, #1971c2); border-color: #0b4a86; }
 #tree button:hover { border-color: #b8d6fb; background: linear-gradient(#fafbfd, #ebf3fd); }
 #tree button[aria-current=true] { border-color: #7da2ce; background: linear-gradient(#dcebfc, #c1dbfc); }
-#tree .pkg { padding: 4px 6px 1px; color: #666; font-size: 11px; overflow-wrap: anywhere; }
+#tree ul { list-style: none; margin: 0; padding: 0; }
+#tree ul ul { margin-left: 11px; padding-left: 7px; border-left: 1px dotted #a9b8ca; }
+#tree li { margin: 0; }
+#tree summary {
+  display: block; position: relative; list-style: none; padding: 3px 6px 3px 38px; border: 1px solid transparent; border-radius: 3px;
+  cursor: default; overflow-wrap: anywhere;
+}
+#tree summary::-webkit-details-marker { display: none; }
+#tree summary::before {   /* the Explorer triangle */
+  content: ""; position: absolute; left: 6px; top: 7px; border: solid transparent; border-width: 4px 0 4px 6px; border-left-color: #8a96a6;
+}
+#tree details[open] > summary::before { transform: rotate(45deg); border-left-color: #333; }
+#tree summary::after {   /* the yellow folder */
+  content: ""; position: absolute; left: 18px; top: 5px; width: 15px; height: 12px;
+  background: linear-gradient(#fdf0b4, #f0c651); border: 1px solid #c39a2c; border-radius: 1px 3px 2px 2px; box-shadow: inset 0 2px 0 #fff8;
+}
+#tree summary:hover { border-color: #b8d6fb; background: linear-gradient(#fafbfd, #ebf3fd); }
+#tree summary:focus-visible { outline: 1px dotted #333; outline-offset: -2px; }
 #tree p { margin: 6px; color: #555; }
 
 #work { flex: 1; min-width: 0; margin: 0; display: flex; flex-direction: column; }

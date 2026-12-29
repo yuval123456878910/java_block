@@ -163,6 +163,5 @@ async function loadConfig(path) {
 async function openConfig(path) {
   if (Cfg.path && Cfg.save.pending()) await Cfg.saveNow();
   await loadConfig(path);
-  drawTree();
   showView('config');
 }
