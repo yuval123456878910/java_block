@@ -61,6 +61,24 @@ const Cfg = {
     });
   },
 
+  /** Lists every configuration of the project in the drop-down. */
+  drawPicker() {
+    const box = $('#cfg-pick');
+    if (!box || !S_.project) return;
+    const all = S_.project.configs.includes(this.path) ? S_.project.configs : [...S_.project.configs, this.path];
+    const name = (p) => p.split('/').pop().replace(/\.xml$/, '');
+    box.replaceChildren(...all.map((p) => el('option', {value: p, selected: p === this.path}, name(p))),
+      el('option', {disabled: true}, '──────────'), el('option', {value: 'new'}, 'New configuration…'), el('option', {value: 'find'}, 'Find in a folder…'));
+    box.value = this.path;
+  },
+
+  async pick(value) {
+    $('#cfg-pick').value = this.path;   // stays on the open one until another one is really open
+    if (value === 'new' || value === 'find') return run(value === 'new' ? 'newConfig' : 'findConfigs');
+    await guard(() => openConfig(value));
+    $('#cfg-pick')?.focus();
+  },
+
   showUndo() {
     if (!$('#cfg-undo')) return;
     $('#cfg-undo').disabled = !this.past.length;
@@ -113,19 +131,20 @@ const Cfg = {
     };
     view.replaceChildren(
       el('div', {id: 'cfg-main', className: 'has-scrollbar'},
-        el('div', {className: 'cfg-top'}, el('h1', {}, this.path.split('/').pop().replace(/\.xml$/, '')),
+        el('div', {className: 'cfg-top'}, el('label', {className: 'pick'}, 'Configuration ',
+            el('select', {id: 'cfg-pick', onchange: (e) => this.pick(e.target.value)})),
           el('button', {id: 'cfg-undo', title: 'Ctrl+Z', onclick: () => this.undo()}, 'Undo'),
           el('button', {id: 'cfg-redo', title: 'Ctrl+Y', onclick: () => this.redo()}, 'Redo'),
           this.hubs().some((h) => h.attrs.port === '173') ? null : el('button', {id: 'cfg-control', className: 'default', onclick: () => this.addControlHub()}, '+ Control Hub'),
           el('button', {onclick: addHub('LynxModule', 'Expansion Hub')}, '+ Expansion Hub'),
           el('button', {onclick: addHub('ServoHub', 'Servo Hub')}, '+ Servo Hub'),
           el('button', {onclick: addUsb('Webcam', {name: '', serialNumber: ''})}, '+ Webcam'),
-          el('button', {onclick: addUsb('EthernetDevice', {name: '', serialNumber: 'EthernetOverUsb:eth0:172.29.0.25', port: '0', ipAddress: '172.29.0.1'})}, '+ Limelight'),
-          el('button', {onclick: () => run('findConfigs')}, 'Find in a folder…')),
+          el('button', {onclick: addUsb('EthernetDevice', {name: '', serialNumber: 'EthernetOverUsb:eth0:172.29.0.25', port: '0', ipAddress: '172.29.0.1'})}, '+ Limelight')),
         ...this.hubs().map((h) => this.hub(h)),
         usb.length ? this.panel('USB and cameras', usb.map((u) => this.usbRow(u))) : null),
       el('div', {id: 'cfg-side'}, el('div', {id: 'cfg-problems'}), el('pre', {className: 'has-scrollbar'})));
     $('#cfg-main').scrollTop = top;
+    this.drawPicker();
     this.showUndo();
     this.drawSide();
   },

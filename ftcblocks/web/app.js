@@ -407,6 +407,7 @@ function folderTree(paths) {
 
 function drawTree() {
   const box = $('#tree'), p = S_.project, top = box.scrollTop;
+  Cfg.drawPicker();
   if (!p) return box.replaceChildren(el('p', {}, 'No project is open.'));
   if (Folders.root !== p.root) Object.assign(Folders, {closed: new Set(), root: p.root, shown: null});
   const current = $('#view-config').hidden ? S_.path : Cfg.path;
@@ -619,10 +620,16 @@ async function findConfigs() {
   const all = (on) => rows.forEach((r) => { if (!r.c.mine) r.box.checked = on; });
   const error = el('p', {className: 'bad', hidden: true, role: 'alert'});
   const fresh = rows.filter((r) => !r.c.mine);
+  let open = null;
+  const show = (c) => (e) => {
+    open = S_.project.configs.find((p) => p.split('/').pop() === c.mine);
+    e.target.closest('.shade').querySelector('.title-bar-controls button').click();
+  };
   const body = el('div', {}, el('p', {}, fresh.length ? 'Choose the ones to copy into this project. The files you found them in are not changed.' : 'All of these are in this project already.'),
     el('div', {className: 'folders found has-scrollbar'}, rows.map(({c, box}) => el('div', {title: c.path}, box, el('label', {htmlFor: box.id, 'aria-label': c.name}), el('label', {htmlFor: box.id, className: 'about'}, el('b', {}, c.name),
       el('span', {className: 'hint'}, c.folder === '.' ? '' : c.folder, c.copies > 1 ? ` (${c.copies} identical copies)` : ''),
-      el('span', {className: 'hint'}, c.mine ? `In this project as ${c.mine}` : about(c)))))),
+      el('span', {className: 'hint'}, c.mine ? `In this project as ${c.mine}` : about(c))),
+      c.mine ? el('button', {type: 'button', 'aria-label': `Open ${c.mine}`, onclick: show(c)}, 'Open') : null))),
     fresh.length > 1 ? el('div', {className: 'row'}, el('button', {type: 'button', onclick: () => all(true)}, 'Select all'), el('button', {type: 'button', onclick: () => all(false)}, 'Select none')) : null,
     unfinished, error);
   const got = await dialog(`Found ${configs.length} robot configuration${configs.length === 1 ? '' : 's'}`, body, fresh.length ? [['Add to project', async () => {
@@ -635,6 +642,7 @@ async function findConfigs() {
       error.textContent = e.message;
     }
   }], ['Cancel', null]] : [['OK', null]], 600);
+  if (open) return openConfig(open);
   if (!got) return;
   S_.project = got.project;
   Env.devices = got.project.devices;
@@ -802,6 +810,7 @@ function setUp() {
       startScale: .95, maxScale: 2, minScale: .3},
     move: {wheel: true, scrollbars: true, drag: true},
   });
+  ws.getFlyout().getFlyoutScale = () => ws.options.zoomOptions.startScale;   // zooming the code leaves the menu of blocks as it is
   ws.registerToolboxCategoryCallback('VARIABLES', variableBlocks);
   ws.registerToolboxCategoryCallback('METHODS', methodBlocks);
   ws.registerToolboxCategoryCallback('NEWBLOCK', () => [

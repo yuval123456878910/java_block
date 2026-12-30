@@ -28,6 +28,7 @@ browser instead. `--browser` does the same anywhere.
   tab and colour. They are saved in `ftc-blocks.json` in the project, so the whole team gets them.
 - **Robot Configuration:** edit the hubs, ports, cameras and Limelight in `TeamCode/src/main/res/xml`. It
   points out duplicate names and ports, and blocks warn when they use a device that is not configured.
+  The drop-down at the top switches between all configurations of the project.
   Undo and Redo work here too, and a removed Control Hub can be added again.
 - **File > Find robot configurations in a folder** searches a folder, and all folders in it, for configurations and copies
   the ones you choose into the project.
