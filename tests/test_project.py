@@ -169,3 +169,32 @@ def test_rename_and_copy_files(demo, tmp_path):
         with pytest.raises((ProjectError, ValueError)):
             p.rename_file(rel, new)
     assert p.rename_file(CONFIG, "robot")[CONFIG].endswith("/robot.xml") and len(p.info()["configs"]) == 1
+
+
+def test_scan_and_import_configs(demo, tmp_path):
+    p, box = Project(demo), tmp_path / "stuff"
+    text = (demo / CONFIG).read_text()
+    for rel, data in {"Old Robot 2024.xml": text.replace("claw", "grabber"), "a/b/2nd.xml": text.replace("claw", "x"), "a/copy.xml": text.replace("claw", "x"),
+                      "mine.xml": text, "a/layout.xml": "<LinearLayout/>", "a/broken.xml": "<Robot", "a/build/skip.xml": text.replace("claw", "y"),
+                      ".git/skip.xml": text.replace("claw", "z")}.items():
+        (box / rel).parent.mkdir(parents=True, exist_ok=True)
+        (box / rel).write_text(data)
+    (box / "a/latin.xml").write_bytes(b"<Robot>\xff</Robot>")
+    app = App()
+    app.api_open(str(demo))
+    got = app.api_scan_configs(str(box))
+    assert got["whole"] and [(c["name"], c["folder"], c["copies"], c["mine"]) for c in got["configs"]] == [
+        ("mine", ".", 1, "demo_robot.xml"), ("Old Robot 2024", ".", 1, None), ("copy", "a", 2, None)]
+    assert "grabber" in got["configs"][1]["devices"]
+    added = app.api_import_configs([c["path"] for c in got["configs"]] + [str(box / "a/b/2nd.xml")])["added"]
+    assert [a.rsplit("/", 1)[1] for a in added] == ["mine.xml", "old_robot_2024.xml", "copy.xml", "robot_2nd.xml"]
+    (box / "mine.xml").write_text(text.replace("claw", "other"))
+    assert p.import_configs([str(box / "mine.xml")])[0].endswith("/mine_2.xml") and p.import_configs([str(box / "mine.xml")])[0].endswith("/mine_2.xml")
+    n = len(p.configs())
+    with pytest.raises(ProjectError):
+        p.import_configs([str(box / "Old Robot 2024.xml").replace("Old", "No"), str(box / "a/copy.xml")])
+    for bad in ("", str(box / "nowhere")):
+        with pytest.raises(ProjectError):
+            app.api_scan_configs(bad)
+    assert len(p.configs()) == n
+    assert project.scan_configs(str(box), seconds=-1) == ([], False)

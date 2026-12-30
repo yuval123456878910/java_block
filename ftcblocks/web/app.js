@@ -511,8 +511,9 @@ async function openProject(path) {
   status(`Opened ${got.project.name}`);
 }
 
-async function chooseProject() {
-  if (S_.info.native) return openProject((await api('pick')).path);
+/** Lets the user choose a folder. Returns its path, or null. */
+async function chooseFolder(title, text, button) {
+  if (S_.info.native) return (await api('pick')).path;
   const path = el('input', {type: 'text', spellcheck: false, 'aria-label': 'Folder'});
   const list = el('div', {className: 'folders has-scrollbar'});
   const go = async (to) => {
@@ -531,12 +532,13 @@ async function chooseProject() {
     }
   };
   await go(S_.project ? S_.project.root : '');
-  const picked = await dialog('Open project', el('div', {},
-    el('p', {}, 'Choose your FtcRobotController (or TeamCode) folder.'),
+  return dialog(title, el('div', {},
+    el('p', {}, text),
     el('div', {className: 'row'}, path, el('button', {type: 'button', onclick: () => go(path.value)}, 'Go')), list),
-  [['Open this folder', () => path.value], ['Cancel', null]], 520);
-  await openProject(picked);
+  [[button, () => path.value], ['Cancel', null]], 520);
 }
+
+const chooseProject = async () => openProject(await chooseFolder('Open project', 'Choose your FtcRobotController (or TeamCode) folder.', 'Open this folder'));
 
 function needProject() {
   if (!S_.project) throw new Error('Open a project first.');
@@ -599,6 +601,49 @@ async function combineOpModes() {
   status('Combined. Right-click an OpMode, or use View > Expand everything, to unfold it.');
 }
 
+/** Looks for robot configurations in any folder, and copies the chosen ones into the project. */
+async function findConfigs() {
+  needProject();
+  const from = await chooseFolder('Find robot configurations', 'Choose a folder. The folders in it are searched as well.', 'Search this folder');
+  if (!from) return;
+  status('Looking for robot configurations…');
+  const {configs, whole} = await api('scan_configs', {path: from});
+  status(`Found ${configs.length} robot configuration${configs.length === 1 ? '' : 's'}`);
+  const unfinished = whole ? null : el('p', {className: 'bad'}, 'This folder is very big, so not all of it was searched. Choose a smaller folder to see the rest.');
+  if (!configs.length) return void await dialog('Find robot configurations', el('div', {}, el('p', {}, `No robot configurations were found in ${from}.`), unfinished));
+  const rows = configs.map((c, i) => ({c, box: el('input', {type: 'checkbox', id: 'cfgs' + i, checked: !c.mine, disabled: !!c.mine})}));
+  const about = (c) => {
+    const n = c.devices.length, some = c.devices.slice(0, 6).join(', ') + (n > 6 ? ', …' : '');
+    return `${n} device${n === 1 ? '' : 's'}${n ? ': ' + some : ''}`;
+  };
+  const all = (on) => rows.forEach((r) => { if (!r.c.mine) r.box.checked = on; });
+  const error = el('p', {className: 'bad', hidden: true, role: 'alert'});
+  const fresh = rows.filter((r) => !r.c.mine);
+  const body = el('div', {}, el('p', {}, fresh.length ? 'Choose the ones to copy into this project. The files you found them in are not changed.' : 'All of these are in this project already.'),
+    el('div', {className: 'folders found has-scrollbar'}, rows.map(({c, box}) => el('div', {title: c.path}, box, el('label', {htmlFor: box.id, 'aria-label': c.name}), el('label', {htmlFor: box.id, className: 'about'}, el('b', {}, c.name),
+      el('span', {className: 'hint'}, c.folder === '.' ? '' : c.folder, c.copies > 1 ? ` (${c.copies} identical copies)` : ''),
+      el('span', {className: 'hint'}, c.mine ? `In this project as ${c.mine}` : about(c)))))),
+    fresh.length > 1 ? el('div', {className: 'row'}, el('button', {type: 'button', onclick: () => all(true)}, 'Select all'), el('button', {type: 'button', onclick: () => all(false)}, 'Select none')) : null,
+    unfinished, error);
+  const got = await dialog(`Found ${configs.length} robot configuration${configs.length === 1 ? '' : 's'}`, body, fresh.length ? [['Add to project', async () => {
+    const paths = rows.filter((r) => r.box.checked && !r.c.mine).map((r) => r.c.path);
+    try {
+      if (!paths.length) throw new Error('Choose at least one.');
+      return await api('import_configs', {paths});
+    } catch (e) {
+      error.hidden = false;
+      error.textContent = e.message;
+    }
+  }], ['Cancel', null]] : [['OK', null]], 600);
+  if (!got) return;
+  S_.project = got.project;
+  Env.devices = got.project.devices;
+  await openConfig(got.added[0]);
+  await refreshBlocks();
+  checkDevices();
+  status(`Added ${got.added.map((p) => p.split('/').pop()).join(', ')}`);
+}
+
 /** Fetches palettes again, e.g. after the configuration or the user's own blocks changed. */
 async function refreshBlocks() {
   const got = await api('blocks');
@@ -647,6 +692,7 @@ const COMMANDS = {
   open: chooseProject,
   new: () => newFile('java'),
   newConfig: () => newFile('config'),
+  findConfigs: findConfigs,
   save: async () => { await settle(); status('Saved'); },
   deleteFile: () => deleteFile($('#view-config').hidden ? S_.path : Cfg.path),
   deleteBlock: () => {

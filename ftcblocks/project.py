@@ -135,6 +135,45 @@ MAPS = dict(dcMotor="DcMotor", servo="Servo", crservo="CRServo", touchSensor="To
             digitalChannel="DigitalChannel", analogInput="AnalogInput", voltageSensor="VoltageSensor", led="LED")
 
 
+SCAN_SKIP = {x.lower() for x in SKIP} | {"appdata", "$recycle.bin", "system volume information", "windows", "program files", "program files (x86)"}
+
+
+def scan_configs(folder, seconds=20, most=300):
+    """Finds every robot configuration in a folder and the folders in it. Returns (list, was everything looked at).
+
+    Files with the same contents are listed once, with the number of copies.
+    """
+    root = Path(folder).expanduser()
+    if not folder or not root.is_dir():
+        raise ProjectError("That folder does not exist.")
+    root, end, found, whole = root.resolve(), time.monotonic() + seconds, {}, True
+    for d, dirs, files in os.walk(root):
+        if time.monotonic() > end or len(found) >= most:
+            whole = False
+            break
+        dirs[:] = sorted((x for x in dirs if x.lower() not in SCAN_SKIP and not x.startswith(".")), key=str.lower)
+        for f in sorted(files, key=str.lower):
+            if not f.lower().endswith(".xml"):
+                continue
+            p = Path(d) / f
+            try:
+                if p.stat().st_size > 1_000_000:
+                    continue
+                data = p.read_bytes()
+                if b"<Robot" not in data:
+                    continue
+                tree = config.loads(data.decode("utf-8-sig"))
+            except (OSError, UnicodeDecodeError, config.ConfigError):
+                continue
+            mark = stamp(data)
+            if mark in found:
+                found[mark]["copies"] += 1
+                continue
+            found[mark] = dict(path=str(p), name=p.stem, folder=p.parent.relative_to(root).as_posix(), stamp=mark, copies=1,
+                               devices=[x["name"] for x in config.devices(tree) if x["name"]])
+    return list(found.values()), whole
+
+
 class Project:
     def __init__(self, path):
         root = Path(path).expanduser().resolve()
@@ -281,6 +320,32 @@ class Project:
         self._backup(p, p.read_bytes())
         p.unlink()
         self.backed_up.discard(p)
+
+    # ---- configurations from elsewhere
+
+    def import_configs(self, paths):
+        """Copies configurations into the project, under names Android accepts. Returns their paths in the project."""
+        ready = []
+        for path in paths:   # look at all of them before writing any
+            p = Path(path)
+            try:
+                data = p.read_bytes()
+                config.loads(data.decode("utf-8-sig"))
+            except (OSError, UnicodeDecodeError, config.ConfigError):
+                raise ProjectError(f"{p.name} is no longer there, or is not a robot configuration any more. Search again.") from None
+            ready.append((p.stem, data))
+        out = []
+        for stem, data in ready:
+            name = re.sub(r"[^a-z0-9]+", "_", stem.lower()).strip("_") or "robot"
+            if not name[0].isalpha():
+                name = "robot_" + name
+            target, n = self.xml_dir / f"{name}.xml", 2
+            while target.exists() and target.read_bytes() != data:
+                target, n = self.xml_dir / f"{name}_{n}.xml", n + 1
+            if not target.exists():
+                write_atomic(target, data)
+            out.append(self.rel(target))
+        return list(dict.fromkeys(out))
 
     # ---- renaming
 

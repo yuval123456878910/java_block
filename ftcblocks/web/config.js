@@ -92,7 +92,7 @@ const Cfg = {
     if (!this.path) {
       view.replaceChildren(el('div', {id: 'cfg-main'}, el('div', {className: 'cfg-top'}, el('h1', {}, 'Robot Configuration')),
         el('p', {}, S_.project ? 'This project has no robot configuration file yet. Create one to name your motors, servos and sensors here and use them in blocks.' : 'Open a project first.'),
-        S_.project ? el('button', {onclick: () => run('newConfig')}, 'New robot configuration…') : null));
+        S_.project ? el('div', {className: 'row'}, el('button', {onclick: () => run('newConfig')}, 'New robot configuration…'), el('button', {onclick: () => run('findConfigs')}, 'Find in a folder…')) : null));
       return;
     }
     const top = $('#cfg-main')?.scrollTop || 0;
@@ -120,7 +120,8 @@ const Cfg = {
           el('button', {onclick: addHub('LynxModule', 'Expansion Hub')}, '+ Expansion Hub'),
           el('button', {onclick: addHub('ServoHub', 'Servo Hub')}, '+ Servo Hub'),
           el('button', {onclick: addUsb('Webcam', {name: '', serialNumber: ''})}, '+ Webcam'),
-          el('button', {onclick: addUsb('EthernetDevice', {name: '', serialNumber: 'EthernetOverUsb:eth0:172.29.0.25', port: '0', ipAddress: '172.29.0.1'})}, '+ Limelight')),
+          el('button', {onclick: addUsb('EthernetDevice', {name: '', serialNumber: 'EthernetOverUsb:eth0:172.29.0.25', port: '0', ipAddress: '172.29.0.1'})}, '+ Limelight'),
+          el('button', {onclick: () => run('findConfigs')}, 'Find in a folder…')),
         ...this.hubs().map((h) => this.hub(h)),
         usb.length ? this.panel('USB and cameras', usb.map((u) => this.usbRow(u))) : null),
       el('div', {id: 'cfg-side'}, el('div', {id: 'cfg-problems'}), el('pre', {className: 'has-scrollbar'})));

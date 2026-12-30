@@ -11,11 +11,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import ai, combine, config, convert, refactor, specs, terminal
-from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, write_atomic
+from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, scan_configs, write_atomic
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
-UNLOCKED = {"pick", "ai_poll", "ai_connect", "term_poll", "term_write"}   # these wait for something, so must not hold the lock
+UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write"}   # these wait for something, so must not hold the lock
 
 
 class App:
@@ -105,6 +105,17 @@ class App:
             raise ProjectError("You are not allowed to look in that folder.") from None
         return dict(path=str(p), parent=str(p.parent) if p.parent != p else None, dirs=dirs,
                     drives=[f"{c}:\\" for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if os.path.exists(f"{c}:\\")] if os.name == "nt" else [])
+
+    def api_scan_configs(self, path):
+        project = self._need()
+        found, whole = scan_configs(path)
+        mine = {project.stamp(project.rel(p)): p.name for p in project.configs()}
+        return dict(configs=[dict(c, mine=mine.get(c["stamp"])) for c in found], whole=whole)
+
+    def api_import_configs(self, paths):
+        p = self._need()
+        added = p.import_configs(paths)
+        return dict(project=p.info(), added=added)
 
     # ---- blocks
 

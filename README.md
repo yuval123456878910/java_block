@@ -29,6 +29,8 @@ browser instead. `--browser` does the same anywhere.
 - **Robot Configuration:** edit the hubs, ports, cameras and Limelight in `TeamCode/src/main/res/xml`. It
   points out duplicate names and ports, and blocks warn when they use a device that is not configured.
   Undo and Redo work here too, and a removed Control Hub can be added again.
+- **File > Find robot configurations in a folder** searches a folder, and all folders in it, for configurations and copies
+  the ones you choose into the project.
 - Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.
 - **File > Combine OpModes into one file** puts several OpModes in one Java file; the robot still lists each one.
 - **Hardware names fill themselves in.** Choose a device in a `set … to hardware … named …` block and its type and
