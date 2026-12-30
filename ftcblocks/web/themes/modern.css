@@ -1,0 +1,68 @@
+/* Modern: flat and round, like Scratch and the FTC Blocks editor. Blockly draws the blocks with its Scratch renderer (zelos). */
+@layer base;
+@import url("base.css") layer(base);
+html {
+  --font: calc(12.5px * var(--size-letters) / 100) "Segoe UI", system-ui, "Noto Sans", sans-serif;
+  --text: #3d4554; --dim: #6b7486; --off: #a3abb9; --head: #3d4554; --title: #3373cc; --link: #3373cc; --ok: #2d8a43; --bad: #d02f3e;
+  --ground: #e9eef6; --bar: #fff; --panel: #fff; --surface: #fff; --line: #d5dce8; --line-soft: #e6ebf3; --dots: #cdd5e2; --split: #e9eef6;
+  --pick: #dbe9ff; --pick-line: #4c97ff; --pick-text: #2a5cab; --point: #f1f5fb; --point-line: #f1f5fb; --pressed: #dbe9ff;
+  --ws: #f9fafc; --toolbox: #fff; --flyout: #eef2f9; --list: #fff; --list-line: #d5dce8; --tip: #fff; --config: #f4f6fa; --welcome: #fff;
+  --card: #fff; --bubble: #dbe9ff; --code: #f7f9fc; --shade: #1c2b4a66; --veil: #f4f6fab0;
+  --face: #fff; --face-line: #cbd4e3; --round: 8px; --field-line: #cbd4e3; --accent: #4c97ff;
+}
+.dark {
+  --text: #e3e8f0; --dim: #9ca7b8; --off: #69748a; --head: #e3e8f0; --title: #8cbcff; --link: #8cbcff; --ok: #7fd693; --bad: #ff8d97;
+  --ground: #12161e; --bar: #1d232e; --panel: #1d232e; --surface: #1d232e; --paper: #1d232e; --line: #323b4b; --line-soft: #2a3240; --dots: #3a4456; --split: #12161e;
+  --pick: #263f66; --pick-line: #4c97ff; --pick-text: #dbe9ff; --point: #27303e; --point-line: #27303e; --pressed: #263f66;
+  --ws: #161b24; --toolbox: #1d232e; --flyout: #212936; --list: #232b38; --list-line: #3c475a; --tip: #232b38; --config: #161b24; --welcome: #1d232e;
+  --card: #232b38; --bubble: #263f66; --code: #161b24; --shade: #000a; --veil: #161b24b0; --face: #2a3341; --face-line: #414d62; --field: #161b24; --field-line: #414d62;
+}
+button:not([role=tab]) { padding: 5px 14px; min-height: 28px; font-weight: 600; transition: background .12s; }
+button:not([role=tab], :disabled):hover { background: var(--point); }
+button.default:not([role=tab]) { background: #4c97ff; border-color: #4c97ff; color: #fff; }
+button.default:not([role=tab], :disabled):hover { background: #3f87ea; }
+:is(#tree, .folders:not(.found), .recent, [role=menu]) button:not([role=tab]) { min-height: 0; padding: 5px 8px; font-weight: 400; border-radius: 6px; }
+#tree button:not(.del) { padding-left: 26px; }
+#tree button:not(.del)::before { top: 8px; }
+#tree button.del { padding: 0; top: 4px; }
+#tree summary { padding-top: 5px; padding-bottom: 5px; border-radius: 6px; }
+#tree summary::before { top: 9px; }
+#tree summary::after { top: 7px; }
+#tree ul ul { border-left-style: solid; border-left-color: var(--line-soft); }
+#tree button[aria-current=true][aria-current=true] { background: var(--pick); color: var(--pick-text); font-weight: 600; }
+:focus-visible { outline: 2px solid #4c97ff !important; outline-offset: 0 !important; }
+:is(input:not([type=checkbox], [type=range], [type=color]), textarea, select) { min-height: 28px; padding: 4px 8px; }
+select { padding-right: 22px; }
+input[type=checkbox] + label { min-height: 18px; padding-left: 24px; }
+input[type=checkbox] + label::before { width: 16px; height: 16px; border-radius: 4px; }
+input[type=checkbox]:checked + label::before { background: #4c97ff; border-color: #4c97ff; }
+input[type=checkbox]:checked + label::after { left: 4px; top: 2px; color: #fff; }
+#menu { background: #4c97ff; color: #fff; padding: 2px 6px; }
+.dark #menu { background: #2b5da8; }
+ul[role=menubar] > [role=menuitem] { padding: 9px 13px; border-radius: 6px; font-weight: 600; }
+ul[role=menubar] > [role=menuitem]:is(:focus, :focus-within, :hover) { background: #0002; }
+ul[role=menu] { padding: 5px; border-radius: 10px; box-shadow: 0 8px 26px #1c2b4a40; font-weight: 400; }
+[role=menu] button:not([role=tab], :disabled):is(:hover, :focus-visible) { background: var(--pick); color: var(--pick-text); }
+main { gap: 8px; padding: 8px; }
+.pane, #work > article { border-radius: 12px; overflow: hidden; }
+.pane > h2, #java-title { padding: 10px 12px; }
+menu[role=tablist] { gap: 4px; }
+[role=tablist] button { padding: 8px 16px; border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--ground); color: var(--dim); font-weight: 600; }
+[role=tablist] button:hover { background: var(--point); }
+[role=tablist] button[aria-selected=true] { color: var(--pick-line); }
+#palette-tabs { gap: 4px; padding: 7px 8px 0; }
+#palette-tabs button { padding: 6px 14px; border-radius: 8px 8px 0 0; font-weight: 600; }
+.blocklyToolboxCategory { padding: 7px 8px !important; border-left-width: 12px !important; border-radius: 6px; }
+.blocklyWidgetDiv .blocklyMenu, .blocklyDropDownDiv { border-radius: 8px; box-shadow: 0 6px 18px #1c2b4a33; }
+.blocklyTooltipDiv { border-radius: 8px; padding: 6px 8px; }
+.window { border-radius: 12px; box-shadow: 0 2px 8px #1c2b4a1f; }
+.shade > .window { box-shadow: 0 14px 44px #1c2b4a55; }
+.title-bar { padding: 11px 14px; border-radius: 11px 11px 0 0; background: #4c97ff; }
+.dark .title-bar { background: #2b5da8; }
+.title-bar-controls button[aria-label] { width: 26px; height: 22px; min-height: 0; padding: 0; border: 0; background: #0002; color: #fff; }
+.hub .title-bar { padding: 8px 14px; }
+.window-body { padding: 14px; }
+.window-footer { padding: 12px 14px; }
+fieldset { border-radius: 10px; }
+.folders, .themes i { border-radius: 8px; }
+.status-bar-field { padding: 5px 12px; color: var(--dim); }

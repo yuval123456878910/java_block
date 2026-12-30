@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="vendor/xterm/xterm.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="dark.css">
+<link rel="stylesheet" href="themes/seven.css">
 </head>
 <body>
 <ul role="menubar" id="menu">
@@ -46,6 +47,7 @@
       <li role="menuitem"><button data-do="expand">Expand everything</button></li>
       <li role="menuitem"><button data-do="top">Go to the top</button></li>
       <li role="menuitem"><button data-do="dark">Dark mode <span id="dark-state"></span></button></li>
+      <li role="menuitem"><button data-do="settings">Themes and sizes… <span>Ctrl+,</span></button></li>
     </ul>
   </li>
   <li role="menuitem" tabindex="0" aria-haspopup="true">Help
@@ -63,6 +65,7 @@
     </div>
     <div id="tree" class="has-scrollbar"></div>
   </aside>
+  <div id="side-split" class="edge" role="separator" aria-label="Resize the project pane"></div>
 
   <section class="tabs" id="work">
     <menu role="tablist" aria-label="Views">
@@ -73,7 +76,7 @@
     <article role="tabpanel" id="view-code" aria-labelledby="tab-code">
       <div id="blocks-pane">
         <div id="palette-tabs" role="tablist" aria-label="Block palettes"></div>
-        <div id="blockly"></div>
+        <div id="blockly"><div id="menu-split" class="edge" role="separator" aria-label="Resize the block menu"></div></div>
         <div id="paused" hidden><div class="window active"><div class="title-bar"><div class="title-bar-text">Blocks are paused</div></div>
           <div class="window-body has-space"><p id="paused-text"></p><button id="paused-go">Show me</button></div></div></div>
       </div>
@@ -114,6 +117,7 @@
 <script src="term.js"></script>
 <script src="ai.js"></script>
 <script src="menu.js"></script>
+<script src="settings.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -17,6 +17,9 @@ WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
 UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write"}   # these wait for something, so must not hold the lock
 
+THEMES = ("seven", "xp", "w98", "nes", "ps1", "modern")   # the first is the normal one; see web/settings.js
+SIZES = {"blocks", "menu", "letters", "side", "java", "text", "config", "ai"}
+
 
 class App:
     """State of the running program; one method per API call (``api_*``)."""
@@ -31,14 +34,26 @@ class App:
     # ---- looks
 
     @property
-    def dark(self):
+    def settings(self):
+        """What the user chose: dark, theme, sizes. Anything unknown in the file is left out."""
         try:
-            return json.loads((HOME / "settings.json").read_text("utf-8")).get("dark") is True
-        except (OSError, ValueError, AttributeError):
-            return False
+            got = json.loads((HOME / "settings.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            got = {}
+        return self._clean(got if isinstance(got, dict) else {})
 
-    def api_dark(self, on):
-        write_atomic(HOME / "settings.json", json.dumps(dict(dark=bool(on))).encode())
+    @staticmethod
+    def _clean(got):
+        sizes = got.get("sizes") if isinstance(got.get("sizes"), dict) else {}
+        return dict(dark=got.get("dark") is True, theme=got["theme"] if got.get("theme") in THEMES else THEMES[0],
+                    sizes={k: v for k, v in sizes.items() if k in SIZES and type(v) in (int, float) and 0 < v < 5000})
+
+    @property
+    def dark(self):
+        return self.settings["dark"] or self.settings["theme"] == "ps1"   # that theme is always dark
+
+    def api_settings(self, **changes):
+        write_atomic(HOME / "settings.json", json.dumps(self._clean({**self.settings, **changes})).encode())
         return {}
 
     # ---- project
@@ -78,7 +93,8 @@ class App:
     def api_start(self):
         self._reload_blocks()
         return dict(project=self.project.info() if self.project else None, recent=self._recent(), home=str(Path.home()),
-                    kinds={k: v[0] for k, v in NEW_FILES.items()}, native=bool(self.pick_folder), **self.api_blocks())
+                    kinds={k: v[0] for k, v in NEW_FILES.items()}, native=bool(self.pick_folder),
+                    sizes=self.settings["sizes"], **self.api_blocks())
 
     def api_open(self, path):
         self.project = Project(path)
@@ -363,8 +379,13 @@ class Handler(BaseHTTPRequestHandler):
         ctype = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml"}.get(
             p.suffix) or mimetypes.guess_type(p.name)[0] or "application/octet-stream"
         body = p.read_bytes()
-        if rel == "index.html" and self.server.app.dark:   # from the first moment, so that it does not flash white
-            body = body.replace(b"<html ", b'<html class="dark" ', 1)
+        if rel == "index.html":   # from the first moment, so that it does not flash in other colours
+            app = self.server.app
+            name = app.settings["theme"]
+            dark = ' class="dark"' if app.dark else ""
+            body = body.replace(b"<html ", f'<html data-theme="{name}"{dark} '.encode(), 1)
+            if name != THEMES[0]:
+                body = body.replace(b"themes/seven.css", f"themes/{name}.css".encode()).replace(b'<link rel="stylesheet" href="vendor/7css/7.css">\n', b"")
         self._send(200, body, ctype + ("; charset=utf-8" if ctype.startswith("text") else ""))
 
     def do_POST(self):

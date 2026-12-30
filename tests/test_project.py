@@ -8,7 +8,7 @@ import pytest
 
 from ftcblocks import config, project
 from ftcblocks.project import Project, ProjectError
-from ftcblocks.server import App, serve
+from ftcblocks.server import THEMES, WEB, App, serve
 
 DEMO = Path(__file__).parent.parent / "examples/DemoRobot"
 TELEOP = "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/MecanumTeleOp.java"
@@ -115,15 +115,26 @@ def test_server_refuses_strangers(demo):
     srv.shutdown()
 
 
-def test_dark_mode_is_remembered(tmp_path, monkeypatch):
+def test_themes_and_sizes_are_remembered(tmp_path, monkeypatch):
     monkeypatch.setattr("ftcblocks.server.HOME", tmp_path)
     srv, url = serve(App())
     page = lambda: urllib.request.urlopen(url.split("#")[0], timeout=10).read()
-    assert b'<html lang' in page()
-    App().api_dark(True)
-    assert b'<html class="dark" lang' in page()
-    (tmp_path / "settings.json").write_text("[broken")
-    assert b'<html lang' in page()
+    assert b'<html data-theme="seven" lang' in page() and b"7.css" in page()
+    App().api_settings(dark=True)
+    App().api_settings(sizes={"side": 300, "text": 14.5, "evil": 3, "java": "x", "ai": True})
+    assert App().settings == dict(dark=True, theme="seven", sizes={"side": 300, "text": 14.5})
+    assert b'<html data-theme="seven" class="dark" lang' in page()
+    for name in THEMES:
+        App().api_settings(theme=name)
+        got = page().decode()
+        links = [x.split('"')[0] for x in got.split('<link rel="stylesheet" href="')[1:]]
+        assert f'data-theme="{name}"' in got and links[-1] == f"themes/{name}.css" and ("vendor/7css/7.css" in links) == (name == "seven")
+        assert all((WEB / x).is_file() for x in links)
+    App().api_settings(theme='"><script>', dark=False)
+    assert App().settings["theme"] == "seven" and App().settings["sizes"]["side"] == 300
+    for bad in ("[broken", "[]", '{"theme": [], "sizes": 3}'):
+        (tmp_path / "settings.json").write_text(bad)
+        assert b'<html data-theme="seven" lang' in page()
     srv.shutdown()
 
 

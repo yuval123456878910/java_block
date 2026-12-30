@@ -37,6 +37,19 @@ function status(text, bad = false) {
   s.classList.toggle('bad', bad);
 }
 
+/** Drags the corner of a window. It stays in the middle, so it grows on both sides. */
+function resizeWindow(e) {
+  const grip = e.currentTarget, box = grip.parentElement, r = box.getBoundingClientRect();
+  e.preventDefault();
+  grip.setPointerCapture(e.pointerId);
+  grip.onpointermove = (m) => {
+    box.style.width = Math.max(260, r.width + 2 * (m.clientX - e.clientX)) + 'px';
+    box.style.height = Math.max(140, r.height + 2 * (m.clientY - e.clientY)) + 'px';
+    box.style.maxWidth = '100%';
+  };
+  grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = null; };
+}
+
 /** Opens a modal window. buttons: [[label, value | function]]. Resolves with the chosen value (null = closed). */
 function dialog(title, body, buttons = [['OK', true]], width = 440) {
   return new Promise((resolve) => {
@@ -70,9 +83,10 @@ function dialog(title, body, buttons = [['OK', true]], width = 440) {
         el('div', {className: 'title-bar-text', id}, title),
         el('div', {className: 'title-bar-controls'}, el('button', {'aria-label': 'Close', type: 'button', onclick: () => close(null)}))),
       el('div', {className: 'window-body has-space'}, body),
-      foot.length ? el('footer', {className: 'window-footer'}, foot) : null));
+      foot.length ? el('footer', {className: 'window-footer'}, foot) : null,
+      el('div', {className: 'grip', title: 'Drag to resize', onpointerdown: resizeWindow})));
     $('#dialogs').append(shade);
-    (shade.querySelector('.window-body input, .window-body textarea, .window-body select') || foot[0] || shade).focus();
+    (shade.querySelector('.window-body :is(input, textarea, select):not(:disabled)') || foot[0] || shade).focus();
   });
 }
 

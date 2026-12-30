@@ -1,0 +1,67 @@
+/* NES: the look of NES.css (MIT, https://github.com/nostalgic-css/NES.css), written for this app's own elements,
+   because NES.css itself only works on elements with its class names. Font: Press Start 2P (OFL). */
+@layer base;
+@import url("base.css") layer(base);
+@font-face { font-family: "Press Start 2P"; src: url("../vendor/nescss/press-start-2p.woff2") format("woff2"); font-weight: 400 700; unicode-range: U+20-7E, U+A0-FF; }
+html {
+  --font: calc(8px * var(--size-letters) / 100)/1.5 "Press Start 2P", "Segoe UI Symbol", "Noto Sans", sans-serif;
+  --block-font: "Press Start 2P", "Segoe UI Symbol", "Noto Sans", sans-serif;
+  --ink: #212529; --low: #adafbc; --text: #212529; --dim: #5a5e66; --off: #8c8f99; --head: #212529; --title: #209cee; --link: #006bb3; --ok: #3f8f22; --bad: #ce372b;
+  --ground: #fff; --bar: #fff; --panel: #fff; --surface: #fff; --line: #212529; --line-soft: #d3d3d3; --dots: #adafbc; --split: #212529;
+  --pick: #209cee; --pick-line: #006bb3; --pick-text: #fff; --point: #e7e7e7; --point-line: #e7e7e7; --pressed: #209cee;
+  --ws: #fff; --toolbox: #fff; --flyout: #e7e7e7; --list: #fff; --list-line: #212529; --tip: #fff; --config: #f4f4f4; --welcome: #fff;
+  --card: #fff; --bubble: #e8f5ff; --code: #f7f7f7; --shade: #0006; --veil: #ffffffb0; --face: #fff; --accent: #209cee;
+  --pixels: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
+}
+.dark {
+  --ink: #fff; --low: #565a64; --text: #fff; --dim: #b9bcc6; --off: #8c8f99; --head: #fff; --title: #6cc4ff; --link: #6cc4ff; --ok: #92cc41; --bad: #ff8d80;
+  --ground: #212529; --bar: #212529; --panel: #212529; --surface: #212529; --paper: #212529; --line: #fff; --line-soft: #4a4f57; --split: #fff;
+  --pick: #006bb3; --pick-line: #209cee; --point: #3a3f46; --point-line: #3a3f46; --pressed: #006bb3; --ws: #1a1d20; --toolbox: #212529; --flyout: #33383e; --list: #212529; --list-line: #fff;
+  --tip: #212529; --config: #1a1d20; --welcome: #212529; --card: #2a2f34; --bubble: #173a54; --code: #1a1d20; --shade: #000a; --veil: #212529b0; --face: #343a40;
+}
+* { border-radius: 0 !important; }
+button:not([role=tab]) { padding: 7px 10px; border: 0; background: var(--face); clip-path: var(--pixels); box-shadow: inset 0 0 0 3px var(--ink), inset -6px -6px var(--low); }
+button:not([role=tab], :disabled):hover { background: var(--point); }
+button:not([role=tab], :disabled):active { box-shadow: inset 0 0 0 3px var(--ink), inset 6px 6px var(--low); }
+button.default:not([role=tab]) { background: #209cee; color: #fff; box-shadow: inset 0 0 0 3px var(--ink), inset -6px -6px #006bb3; }
+button.default:not([role=tab], :disabled):hover { background: #108de0; }
+button:disabled { opacity: .6; }
+:is(#tree, .folders:not(.found), .recent, [role=menu]) button:not([role=tab]) { clip-path: none; box-shadow: none; background: none; padding: 4px 6px; }
+#tree button:not(.del) { padding-left: 24px; }
+#tree button:not(.del):hover { background: var(--point); }
+#tree button[aria-current=true][aria-current=true], .folders button[type]:is(:hover, :focus-visible, [aria-current=true]) { background: var(--pick); color: var(--pick-text); }
+#tree ul ul { border-left-width: 2px; }
+#tree summary { padding-top: 4px; padding-bottom: 4px; }
+[role=menu] button:not([role=tab], :disabled):is(:hover, :focus-visible) { background: var(--accent); color: #fff; }
+.themes button { clip-path: none; }
+:is(input:not([type=checkbox], [type=range], [type=color]), textarea, select) { min-height: 26px; padding: 6px 8px; border: 3px solid var(--ink); }
+select { padding-right: 22px; }
+.port:not(.usb) { grid-template-columns: 58px minmax(0, 1.15fr) minmax(0, 1fr); }
+.port :is(input, select) { padding: 4px 6px; }
+input[type=checkbox] + label { min-height: 18px; padding-left: 24px; }
+input[type=checkbox] + label::before { border: 2px solid var(--ink); width: 14px; height: 14px; }
+input[type=checkbox]:checked + label::after { content: ""; left: 4px; top: 5px; width: 10px; height: 10px; background: #209cee; }
+fieldset { border: 3px solid var(--ink); }
+#menu { border-bottom: 3px solid var(--ink); }
+ul[role=menubar] > [role=menuitem] { padding: 9px 12px; }
+ul[role=menu] { border: 3px solid var(--ink); box-shadow: 6px 6px 0 #0003; }
+.pane, #work > article { border: 3px solid var(--ink); }
+.pane > h2, #java-title { padding: 9px 8px 8px; border-bottom: 3px solid var(--ink); }
+[role=tablist] button { padding: 8px 10px 6px; border: 3px solid var(--ink); border-bottom: 0; background: var(--point); }
+menu[role=tablist] button { margin-right: -3px; }
+menu[role=tablist] button[aria-selected=true] { background: #209cee; color: #fff; }
+#palette-tabs { border-bottom: 3px solid var(--ink); }
+#palette-tabs button { padding: 7px 9px; }
+#palette-tabs [aria-selected=true] { background: var(--paper); box-shadow: inset 0 5px 0 var(--tab); }
+.blocklyLabelField > .blocklyText { transform: translateY(3px); }   /* this font has no room under the letters */
+.blocklyToolbox { border-right: 3px solid var(--ink); }
+.blocklyToolboxCategory { padding: 7px 6px !important; }
+.blocklyWidgetDiv .blocklyMenu, .blocklyDropDownDiv, .blocklyTooltipDiv { border-width: 3px !important; }
+.window { border: 4px solid var(--ink); background: var(--surface); }
+.title-bar { padding: 8px; background: none; color: var(--text); border-bottom: 4px solid var(--ink); }
+.title-bar-controls button[aria-label] { width: 24px; height: 22px; padding: 0; background: #e76e55; color: #fff; box-shadow: inset 0 0 0 2px var(--ink); }
+.window-footer { border-top: 0; }
+.hint, #ai-log .step { font: inherit; }
+.status-bar { border-top: 3px solid var(--ink); }
+.status-bar-field { padding: 6px; border-right: 3px solid var(--ink); }
+.status-bar-field:last-child { border-right: 0; }

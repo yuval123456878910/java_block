@@ -32,6 +32,8 @@ browser instead. `--browser` does the same anywhere.
   Undo and Redo work here too, and a removed Control Hub can be added again.
 - **File > Find robot configurations in a folder** searches a folder, and all folders in it, for configurations and copies
   the ones you choose into the project.
+- **View > Themes and sizes** (Ctrl+,) has six themes: Windows 7, Windows XP, Windows 98, NES, PlayStation and Modern (like Scratch).
+  It also sets the size of the menu blocks, the letters and every pane. Panes and dialogs can be resized by dragging their edges too.
 - Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.
 - **File > Combine OpModes into one file** puts several OpModes in one Java file; the robot still lists each one.
 - **Hardware names fill themselves in.** Choose a device in a `set … to hardware … named …` block and its type and
@@ -88,7 +90,7 @@ files Claude reads are sent to Anthropic; nothing is sent until you connect an a
 | `ftcblocks/terminal.py` | The terminal that runs the user's own Claude Code |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |
 | `ftcblocks/project.py`, `server.py` | Files, and the local server behind the window |
-| `ftcblocks/web/` | The window: Blockly, CodeMirror, xterm.js and 7.css, all bundled |
+| `ftcblocks/web/` | The window: Blockly, CodeMirror, xterm.js and the themes (`themes/`), all bundled |
 
 ```bash
 pip install -e ".[test]" && pytest
@@ -96,4 +98,5 @@ pip install -e ".[test]" && pytest
 
 Set `FTC_SDK=/path/to/FtcRobotController` to also run the tests against every official sample.
 
-Bundled libraries: Blockly (Apache 2.0), CodeMirror (MIT), xterm.js (MIT), 7.css (MIT); licences are in `ftcblocks/web/vendor`.
+Bundled libraries: Blockly (Apache 2.0), CodeMirror (MIT), xterm.js (MIT), 7.css, XP.css and 98.css (MIT). The NES and PlayStation themes follow
+NES.css and PSone.css (MIT). Fonts: Press Start 2P and Play (OFL), MS Sans Serif by lou (CC BY-SA 3.0). The licences are in `ftcblocks/web/vendor`.

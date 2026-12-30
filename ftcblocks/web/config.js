@@ -131,7 +131,7 @@ const Cfg = {
     };
     view.replaceChildren(
       el('div', {id: 'cfg-main', className: 'has-scrollbar'},
-        el('div', {className: 'cfg-top'}, el('label', {className: 'pick'}, 'Configuration ',
+        el('div', {className: 'cfg-top'}, el('label', {className: 'pick'}, 'Configuration',
             el('select', {id: 'cfg-pick', onchange: (e) => this.pick(e.target.value)})),
           el('button', {id: 'cfg-undo', title: 'Ctrl+Z', onclick: () => this.undo()}, 'Undo'),
           el('button', {id: 'cfg-redo', title: 'Ctrl+Y', onclick: () => this.redo()}, 'Redo'),
@@ -142,8 +142,10 @@ const Cfg = {
           el('button', {onclick: addUsb('EthernetDevice', {name: '', serialNumber: 'EthernetOverUsb:eth0:172.29.0.25', port: '0', ipAddress: '172.29.0.1'})}, '+ Limelight')),
         ...this.hubs().map((h) => this.hub(h)),
         usb.length ? this.panel('USB and cameras', usb.map((u) => this.usbRow(u))) : null),
+      el('div', {id: 'cfg-split', className: 'edge', role: 'separator', 'aria-label': 'Resize the XML'}),
       el('div', {id: 'cfg-side'}, el('div', {id: 'cfg-problems'}), el('pre', {className: 'has-scrollbar'})));
     $('#cfg-main').scrollTop = top;
+    Sizes.edge($('#cfg-split'), 'config', (x, box) => (box.right - x) / box.width * 100);
     this.drawPicker();
     this.showUndo();
     this.drawSide();

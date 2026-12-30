@@ -1,0 +1,56 @@
+/* Menus, tabs, windows and form fields for the themes without 7.css. It goes into a layer below style.css and the
+   theme itself, so both can change anything here. */
+html {
+  --face: #eee; --face-text: var(--text); --face-line: var(--line); --face-shadow: none; --round: 0px;
+  --field: var(--paper); --field-line: var(--line); --accent: #3366cc; --accent-text: #fff; --surface: var(--panel);
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%23444'/%3E%3C/svg%3E");
+}
+.dark { --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%23ddd'/%3E%3C/svg%3E"); }
+button, input, select, textarea, label, legend, option, .window, .title-bar, .status-bar-field, ul[role=menubar] { font: var(--font); }
+
+button { padding: 3px 12px; min-width: 75px; min-height: 23px; border: 1px solid var(--face-line); border-radius: var(--round); background: var(--face); box-shadow: var(--face-shadow); color: var(--face-text); }
+button:disabled { color: var(--off); }
+:is(button, select, input, textarea):focus-visible { outline: 1px dotted var(--text); outline-offset: -3px; }
+
+input:not([type=checkbox], [type=color], [type=range]), textarea, select {
+  padding: 3px 5px; min-height: 22px; border: 1px solid var(--field-line); border-radius: var(--round); background-color: var(--field); color: var(--text);
+}
+select { appearance: none; padding-right: 20px; background: var(--arrow) no-repeat right 6px center, var(--field); }
+select option { background: var(--list); color: var(--text); }
+::placeholder { color: var(--off); }
+html:is([data-theme=nes], [data-theme=ps1], [data-theme=modern]) input[type=range] { appearance: none; height: 16px; padding: 0; border: 0; background: linear-gradient(var(--line), var(--line)) no-repeat center / 100% 4px; }
+html:is([data-theme=nes], [data-theme=ps1], [data-theme=modern]) input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border: 0; border-radius: 7px; background: var(--accent); }
+input[type=checkbox] { position: absolute; appearance: none; margin: 0; opacity: 0; }
+input[type=checkbox] + label { display: inline-flex; align-items: center; position: relative; min-height: 15px; margin-left: 0; padding-left: 20px; }
+input[type=checkbox] + label::before { content: ""; position: absolute; left: 0; top: 1px; width: 13px; height: 13px; border: 1px solid var(--field-line); border-radius: min(var(--round), 3px); background: var(--field); }
+input[type=checkbox]:checked + label::after { content: "✔"; position: absolute; left: 2px; top: 0; font: 700 11px/15px "Segoe UI", sans-serif; color: var(--text); }
+input[type=checkbox]:focus-visible + label { outline: 1px dotted var(--text); }
+input[type=checkbox]:disabled + label { color: var(--off); }
+
+fieldset { margin: 0; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: var(--round); }
+
+ul[role=menubar] { display: flex; margin: 0; padding: 0; list-style: none; background: var(--surface); }
+ul[role=menubar] > [role=menuitem] { padding: 6px 10px; position: relative; cursor: default; outline: none; }
+ul[role=menubar] > [role=menuitem]:is(:focus, :focus-within, :hover) { background: var(--accent); color: var(--accent-text); }
+ul[role=menu] { margin: 0; padding: 2px; list-style: none; background: var(--list); border: 1px solid var(--list-line); box-shadow: 3px 3px 5px #0005; color: var(--text); }
+[role=menuitem] > ul[role=menu] { display: none; position: absolute; left: 0; top: 100%; }
+[role=menuitem]:is(:focus, :focus-within) > ul[role=menu] { display: block; }
+ul[role=menu] button { display: block; padding: 4px 10px; min-height: 0; border: 1px solid transparent; background: none; box-shadow: none; color: inherit; white-space: nowrap; }
+ul[role=menu] button:not(:disabled):is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-text); outline: none; }
+ul[role=menu] button:not(:disabled):is(:hover, :focus-visible) span { color: inherit; }
+
+menu[role=tablist] { display: flex; margin: 0; padding: 0 0 0 3px; list-style: none; }
+menu[role=tablist] button { min-width: 0; padding: 4px 10px; border-bottom: 0; }
+menu[role=tablist] button[aria-selected=true] { background: var(--paper); color: var(--text); }
+[role=tabpanel] { background: var(--paper); border: 1px solid var(--line); }
+
+.window { background: var(--surface); border: 1px solid var(--line); border-radius: var(--round); color: var(--text); }
+.title-bar { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 4px 6px; background: var(--accent); color: var(--accent-text); }
+.title-bar-text { font-weight: 700; }
+.title-bar-controls button { display: grid; place-items: center; width: 22px; min-width: 0; height: 18px; min-height: 0; padding: 0; }
+.title-bar-controls button[aria-label=Close]::before { content: "✕"; font: 700 11px/1 "Segoe UI", sans-serif; }
+.window-body { margin: 0; padding: 10px; }
+.window-footer { padding: 10px; border-top: 1px solid var(--line-soft); }
+
+.status-bar { display: flex; background: var(--surface); }
+.status-bar-field { flex-grow: 1; margin: 0; padding: 3px 6px; border-right: 1px solid var(--line-soft); }

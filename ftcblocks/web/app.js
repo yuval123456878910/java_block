@@ -730,10 +730,12 @@ const COMMANDS = {
   collapse: () => { ws.getAllBlocks(false).filter((b) => FOLDABLE.includes(b.type)).forEach((b) => b.setCollapsed(true)); goTop(); },
   expand: () => ws.getAllBlocks(false).forEach((b) => b.isCollapsed() && b.setCollapsed(false)),
   top: goTop,
+  settings: settingsDialog,
   dark: async () => {
+    if (theme().dark) return status('This theme is always dark');
     const on = document.documentElement.classList.toggle('dark');
     showDark();
-    await api('dark', {on});
+    await api('settings', {dark: on});
   },
   custom: () => { needProject(); return customDialog(); },
   find: async () => {
@@ -762,13 +764,7 @@ const run = (name) => guard(() => COMMANDS[name]());
 
 // ---------------------------------------------------------------- zoom
 
-let javaSize = 12.5;
-
-function zoomJava(factor) {
-  javaSize = Math.min(32, Math.max(8, javaSize * factor));
-  cm.getWrapperElement().style.fontSize = javaSize + 'px';
-  cm.refresh();
-}
+const zoomJava = (factor) => Sizes.set({text: Sizes.now.text * factor});
 
 /** Pinching a trackpad arrives as Ctrl + wheel, except in the Mac window, which sends gesture events. */
 function setUpZoom() {
@@ -797,20 +793,20 @@ function setUp() {
   Blockly.dialog.setAlert((m, cb) => say('FTC Blocks', m).then(cb));
   Blockly.dialog.setConfirm((m, cb) => ask('FTC Blocks', m).then((v) => cb(!!v)));
   Blockly.dialog.setPrompt((m, v, cb) => askText('FTC Blocks', m, v).then(cb));
-  const theme = Blockly.Theme.defineTheme('seven', {
+  const look = Blockly.Theme.defineTheme('seven', {
     name: 'seven', base: Blockly.Themes.Classic,
-    fontStyle: {family: '"Segoe UI", "Noto Sans", sans-serif', size: 10.5, weight: 'normal'},
+    fontStyle: {family: theme().font || '"Segoe UI", "Noto Sans", sans-serif', size: theme().size || 10.5, weight: 'normal'},
     componentStyles: {scrollbarColour: '#b4c3d6', scrollbarOpacity: .9, insertionMarkerColour: '#000', insertionMarkerOpacity: .25},
   });
   ws = Blockly.inject('blockly', {
     toolbox: {kind: 'categoryToolbox', contents: [{kind: 'category', name: ' ', contents: []}]},
-    media: 'vendor/blockly/media/', theme, renderer: 'geras', sounds: false, trashcan: true, comments: true,
+    media: 'vendor/blockly/media/', theme: look, renderer: theme().renderer || 'geras', sounds: false, trashcan: true, comments: true,
     grid: {spacing: 24, length: 2, colour: '#d5e0ec', snap: false},
     zoom: {controls: true, wheel: true, pinch: true,   // with move.wheel on: two fingers scroll, pinch (Ctrl + wheel) zooms
-      startScale: .95, maxScale: 2, minScale: .3},
+      startScale: theme().zoom || .95, maxScale: 2, minScale: .3},
     move: {wheel: true, scrollbars: true, drag: true},
   });
-  ws.getFlyout().getFlyoutScale = () => ws.options.zoomOptions.startScale;   // zooming the code leaves the menu of blocks as it is
+  ws.getFlyout().getFlyoutScale = () => Sizes.now.blocks / 100;   // zooming the code leaves the menu of blocks as it is
   ws.registerToolboxCategoryCallback('VARIABLES', variableBlocks);
   ws.registerToolboxCategoryCallback('METHODS', methodBlocks);
   ws.registerToolboxCategoryCallback('NEWBLOCK', () => [
@@ -856,28 +852,12 @@ function setUp() {
     if (!(e.ctrlKey || e.metaKey) || $('.shade') || e.target.closest('#term')) return;
     const step = {z: e.shiftKey ? 'redo' : 'undo', y: 'redo'}[e.key.toLowerCase()];
     if (step && !$('#view-config').hidden && !e.target.closest('#ai')) { e.preventDefault(); return Cfg[step](); }
-    const key = {s: 'save', o: 'open', f: 'find', i: 'assistant'}[e.key.toLowerCase()];
+    const key = {',': 'settings', s: 'save', o: 'open', f: 'find', i: 'assistant'}[e.key.toLowerCase()];
     if (!key || (key === 'find' && cm.hasFocus())) return;
     e.preventDefault();
     run(key);
   });
-  $('#split').onpointerdown = (e) => {
-    const box = $('#view-code').getBoundingClientRect(), bar = e.currentTarget;
-    bar.setPointerCapture(e.pointerId);
-    bar.onpointermove = (m) => {
-      const part = Math.min(.85, Math.max(.2, (m.clientX - box.left) / box.width));
-      $('#blocks-pane').style.flex = `1 1 ${part * 100}%`;
-      $('#java-pane').style.flex = `1 1 ${100 - part * 100}%`;
-      Blockly.svgResize(ws);
-    };
-    bar.onpointerup = () => { bar.onpointermove = null; cm.refresh(); };
-  };
-  $('#ai-split').onpointerdown = (e) => {
-    const bar = e.currentTarget, edge = $('#ai').getBoundingClientRect().right;
-    bar.setPointerCapture(e.pointerId);
-    bar.onpointermove = (m) => { $('#ai').style.width = Math.max(280, Math.min(innerWidth * .65, edge - m.clientX)) + 'px'; Blockly.svgResize(ws); };
-    bar.onpointerup = () => { bar.onpointermove = null; cm.refresh(); };
-  };
+  Sizes.setUp();
   window.addEventListener('focus', () => lookForFiles().catch((e) => status(e.message, true)));
   window.addEventListener('beforeunload', (e) => {
     if (S_.path && (fromBlocks.pending() || cm.getValue() !== S_.saved)) e.preventDefault();
@@ -885,11 +865,15 @@ function setUp() {
 }
 
 guard(async () => {
+  const web = theme().web;   // the blocks are measured, so their font has to be there first
+  if (web) await Promise.race([Promise.all([400, 700].map((w) => document.fonts.load(`${w} 12px ${web}`))), new Promise((r) => setTimeout(r, 3000))]);
   setUp();
   S_.info = await api('start');
+  Sizes.set(S_.info.sizes, false);
   useProject(S_.info);
   drawWelcome();
   if (S_.project) $('#st-file').textContent = S_.project.root;
   watch();
   Ai.resume();
+  await openAgain();
 });

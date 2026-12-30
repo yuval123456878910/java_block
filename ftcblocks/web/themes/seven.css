@@ -1,0 +1,53 @@
+/* Windows 7: the parts of 7.css with fixed colours, after sunset. */
+html { --w7-font: var(--font); }
+.dark {
+  --w7-surface: #28323e; --w7-tab-bg: #1b222b; --w7-title-c: #8fc0ff; --w7-link-c: #7db8ff; --w7-link-c-h: #a9d0ff;
+  --w7-el-bg: #414e5e; --w7-el-bg-d: #2c3540; --w7-el-bg-s-1: #354150; --w7-el-bg-s-2: #2a3440;
+  --w7-el-bd: #5f6f82; --w7-el-bd-h: #5fa8d8; --w7-el-bd-a: #6db4e2; --w7-el-bd-d: #46525f;
+  --w7-el-c: #dfe6ee; --w7-el-c-d: #7d8996;
+  --w7-el-sd: inset 0 0 0 1px #ffffff17; --w7-el-sd-a: inset 1px 1px 0 #0006, inset -1px 1px 0 #0003;
+  --w7-el-grad-h: linear-gradient(#47688a 45%, #33587d 0, #3a6a96);
+  --w7-el-grad-a: linear-gradient(#2c4a66, #264561 30% 50%, #1d3d5a 50%, #2a5f8a);
+  --w7-li-bg-hl: linear-gradient(#3b5068, #30465e); --w7-li-bd-hl: #5b87b5;
+  --w7-sb-grad-h-1: #47688a; --w7-sb-grad-h-2: #33587d; --w7-sb-grad-a-1: #264561; --w7-sb-grad-a-2: #1d3d5a;
+  --w7-sb-y: linear-gradient(to right, #1a2028, #222b35 20%); --w7-sb-x: linear-gradient(to bottom, #1a2028, #222b35 20%);
+  --w7-w-bg: #24415f; --w7-w-grad: linear-gradient(to right, #ffffff26, #0000001a, #ffffff14), var(--w7-w-bg);
+}
+.dark :is(button, select, [role=button]) { color: var(--text); }
+.dark button:disabled { color: var(--w7-el-c-d); }
+.dark :is(button, select, input):focus-visible { outline-color: #fff; }
+.dark :is(button.default, button:focus) { border-color: var(--w7-el-bd-h); }
+.dark ul[role=menubar] { background: linear-gradient(#3b4959 20%, #334050 43%, #293543 48%, #2f3b4a); }
+.dark ul[role=menubar] > [role=menuitem]:is(:focus, :focus-within, :hover) { background: #2f6fa8; }
+.dark ul[role=menu] { color: var(--text); }
+.dark ul[role=menu]::before { box-shadow: inset 1px 0 #0005, inset -1px 0 #ffffff14; }
+.dark .popup button:disabled, .dark .popup button:disabled span { color: #75818e; }
+.dark .popup [role=separator] { border-top-color: #fff2; }
+.dark :is(#menu [role=menu], .popup) button:not(:disabled) span { color: var(--dim); }
+.dark :is(input:not([type=color], [type=checkbox], [type=radio]), textarea) {
+  background-color: #151b22; color: var(--text); border-color: #55647a #46546a #46546a #4c5a70;
+}
+.dark :is(input, textarea):not([type=color], [type=checkbox], [type=radio]):is(:hover, :focus) { border-color: #5fa8d8; }
+.dark ::placeholder { color: #8894a2; }
+.dark select:not([multiple]) {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4'%3E%3Cpath d='M0 0h7L3.5 4z' fill='%23dfe6ee'/%3E%3C/svg%3E") no-repeat right 6px center, var(--w7-el-grad);
+}
+.dark select option { background: #28323e; color: var(--text); }
+.dark input[type=checkbox] + label::before { background: #151b22; box-shadow: none; }
+.dark input[type=checkbox] + label:hover::before { background: #22364a; box-shadow: none; }
+.dark input[type=checkbox]:checked + label::after { color: #a9d0ff; }
+.dark fieldset { border-color: var(--line); box-shadow: none; }
+.dark .window { box-shadow: 2px 2px 14px 1px #000c, inset 0 0 0 1px #ffffff40; }
+/* without the white glint down the sides */
+.dark .window::before { background: var(--w7-w-grad); box-shadow: inset 0 0 0 1px #ffffff40; }
+.dark :is(.window-body, .window-footer) { box-shadow: 0 0 0 1px #ffffff26; }
+.dark .window-footer::before { box-shadow: none; }
+.dark .window > .title-bar { box-shadow: inset 0 1px 0 #ffffff40, inset 1px 0 0 #ffffff40, inset -1px 0 0 #ffffff40; }
+.dark .title-bar-text { color: #fff; text-shadow: 0 0 6px #000a, 0 0 10px #000a; }
+.dark .status-bar { box-shadow: none; }
+.dark .status-bar-field { border-right-color: var(--line); }
+.dark .has-scrollbar::-webkit-scrollbar-button:vertical:start { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4'%3E%3Cpath d='M0 4h7L3.5 0z' fill='%23a3b0bf'/%3E%3C/svg%3E") no-repeat center, var(--w7-sb-y); }
+.dark .has-scrollbar::-webkit-scrollbar-button:vertical:end { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4'%3E%3Cpath d='M0 0h7L3.5 4z' fill='%23a3b0bf'/%3E%3C/svg%3E") no-repeat center, var(--w7-sb-y); }
+.dark .has-scrollbar::-webkit-scrollbar-button:horizontal:start { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='7'%3E%3Cpath d='M4 0v7L0 3.5z' fill='%23a3b0bf'/%3E%3C/svg%3E") no-repeat center, var(--w7-sb-x); }
+.dark .has-scrollbar::-webkit-scrollbar-button:horizontal:end { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='7'%3E%3Cpath d='M0 0v7l4-3.5z' fill='%23a3b0bf'/%3E%3C/svg%3E") no-repeat center, var(--w7-sb-x); }
+

@@ -1,0 +1,44 @@
+/* PlayStation: the look of PSone.css (MIT, https://github.com/micah5/PSone.css), written for this app's own elements,
+   because PSone.css itself only works on elements with its class names. Font: Play (OFL). Always dark. */
+@layer base;
+@import url("base.css") layer(base);
+@font-face { font-family: Play; src: url("../vendor/psonecss/play-400.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: Play; src: url("../vendor/psonecss/play-700.woff2") format("woff2"); font-weight: 700; }
+.dark {
+  --font: calc(12.5px * var(--size-letters) / 100) Play, "Segoe UI", "Noto Sans", sans-serif;
+  --block-font: Play, "Segoe UI", "Noto Sans", sans-serif;
+  --text: #fff; --dim: #aeb4d6; --off: #7f84a8; --head: #d3d3d3; --title: #fff; --link: #f4f251; --ok: #79f372; --bad: #ff8078;
+  --ground: #000; --bar: linear-gradient(#0d2289, #0a1660); --panel: #0a1254; --surface: linear-gradient(#0d2289, #06093b); --paper: #070b3f;
+  --line: #c6c6c6; --line-soft: #3a4694; --dots: #6a75b8; --split: #000;
+  --pick: linear-gradient(90deg, transparent, #3e8ca5 30% 70%, transparent), #0d2289; --pick-line: #49a7c6; --pick-text: #fff; --point: #ffffff1c; --point-line: transparent; --pressed: linear-gradient(90deg, transparent, #3e8ca5, transparent);
+  --ws: #05072b; --toolbox: linear-gradient(#0d2289, #06093b); --flyout: #0f1c66; --list: #0b1766; --list-line: #fff; --tip: #0b1766;
+  --config: #05072b; --welcome: linear-gradient(#0d2289, #06093b); --card: #0b1766; --bubble: #1c3a8f; --code: #04062a; --plus: #14503a; --minus: #612434; --shade: #000a; --veil: #05072bb0;
+  --field: #0006; --field-line: #c6c6c6; --accent: #3e8ca5; --round: 6px;
+  --silver: linear-gradient(90deg, transparent, #aeafae99 30% 70%, transparent);
+}
+body, button { text-shadow: 1px 1px #000; }
+button:not([role=tab]) { border: 2px solid; border-width: 2px 0; border-image: linear-gradient(90deg, transparent, #fff6, transparent) 1; border-radius: 0; background: var(--silver); font-weight: 700; }
+button:not([role=tab], :disabled):hover { background: linear-gradient(90deg, transparent, #d3d3d3cc 30% 70%, transparent); }
+button.default:not([role=tab]) { background: linear-gradient(90deg, transparent, #3e8ca5 30% 70%, transparent); }
+button.default:not([role=tab], :disabled):hover { background: linear-gradient(90deg, transparent, #49a7c6 30% 70%, transparent); }
+button:disabled { opacity: .55; }
+:is(#tree, .folders:not(.found), .recent, [role=menu]) button:not([role=tab]) { border: 1px solid transparent; border-image: none; background: none; font-weight: 400; }
+:is(#tree, .folders:not(.found)) button:not([role=tab]):hover { background: var(--point); }
+#tree button[aria-current=true][aria-current=true], .folders button[type]:is(:focus-visible, [aria-current=true]) { background: linear-gradient(90deg, #3e8ca5, transparent); }
+[role=menu] button:not([role=tab], :disabled):is(:hover, :focus-visible) { background: linear-gradient(90deg, #3e8ca5, transparent); }
+.window, .pane, #work > article, ul[role=menu], .blocklyDropDownDiv, .blocklyWidgetDiv .blocklyMenu { border: 2px solid #fff !important; border-radius: 7px; box-shadow: inset 0 0 3px 2px #0005, 0 0 0 1px #777; }
+.pane, #work > article { overflow: hidden; }
+.pane, ul[role=menu] { background: linear-gradient(#0d2289, #06093b); }
+.title-bar { padding: 8px 10px; background: none; }
+.title-bar-text, .pane > h2, #java-title { text-transform: uppercase; letter-spacing: .06em; color: #d3d3d3; text-shadow: 2px 2px #000; }
+#java-title { text-transform: none; }
+.title-bar-controls button[aria-label] { background: linear-gradient(90deg, transparent, #b62f28 30% 70%, transparent); }
+.window-footer { border-top: 1px solid var(--line-soft); }
+#menu { background: #000; }
+[role=tablist] button { border: 2px solid #8a8fb5; border-bottom: 0; border-radius: 6px 6px 0 0; background: #0a1254; }
+[role=tablist] button[aria-selected=true]:not(#palette-tabs *, #ai *) { background: #0d2289; border-color: #fff; }
+#palette-tabs { background: #0a1254; }
+.hub .window-body { background: none; }
+.status-bar { background: #000; color: #c6c843; }
+.sizes, .port { text-shadow: 1px 1px #000; }
+.blocklySvg, .CodeMirror { text-shadow: none; }
