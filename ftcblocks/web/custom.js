@@ -28,14 +28,16 @@ async function customDialog() {
         const now = b.slots[n] || 'value', isOpt = now.startsWith('opt:');
         const kind = el('select', {'aria-label': n}, [...SLOT_KINDS, ...(isOpt || SLOT_KINDS.some(([v]) => v === now) ? [] : [[now, now]])].map(([v, l]) => el('option', {value: v, selected: isOpt ? v === 'opt:' : v === now}, l)));
         const opts = el('input', {type: 'text', value: isOpt ? now.slice(4) : '', placeholder: 'FAST|SLOW', hidden: !isOpt, 'aria-label': 'choices'});
-        const sync = () => { opts.hidden = kind.value !== 'opt:'; b.slots[n] = kind.value === 'opt:' ? 'opt:' + opts.value : kind.value; };
+        const sync = () => { opts.hidden = kind.value !== 'opt:'; b.slots[n] = kind.value === 'opt:' ? 'opt:' + opts.value : kind.value; drawRules(); };
         kind.onchange = sync;
         opts.oninput = sync;
         return [el('label', {}, 'Slot ' + n), el('div', {className: 'row'}, kind, opts)];
       }));
     };
+    const rules = el('div', {className: 'wide'});
+    const drawRules = () => { if (Rules.on) rules.replaceChildren(Rules.form(b)); };
     const field = (label, input) => [el('label', {}, label), input];
-    const java = el('textarea', {rows: 3, spellcheck: false, oninput: (e) => { b.java = e.target.value; drawSlots(); }});
+    const java = el('textarea', {rows: 3, spellcheck: false, oninput: (e) => { b.java = e.target.value; drawSlots(); drawRules(); }});
     java.value = b.java;
     form.replaceChildren(
       ...field('Text on block', el('input', {type: 'text', value: b.label, oninput: (e) => { b.label = e.target.value; }, onchange: draw})),
@@ -43,11 +45,13 @@ async function customDialog() {
       el('p', {className: 'hint wide'}, 'Write $name where something can change, and $$body; between { } for blocks inside. Use %name in the text to place a slot.'),
       slots,
       ...field('Shape', el('select', {onchange: (e) => { b.shape = e.target.value; }},
-        [['stmt', 'command (ends with ;)'], ['expr', 'value'], ['anno', 'annotation (@…)']].map(([v, l]) => el('option', {value: v, selected: b.shape === v}, l)))),
+        [['stmt', 'command (ends with ;)'], ['expr', 'value'], ['member', 'part of a class (field, method or class)'], ['anno', 'annotation (@…)']].map(([v, l]) => el('option', {value: v, selected: b.shape === v}, l)))),
       ...field('Tab', el('input', {type: 'text', value: b.tab, oninput: (e) => { b.tab = e.target.value; }})),
       ...field('Colour', el('input', {type: 'color', value: b.colour, oninput: (e) => { b.colour = e.target.value; }, onchange: draw})),
+      rules,
       ...field('', el('button', {type: 'button', onclick: () => { blocks.splice(at, 1); at = blocks.length - 1; draw(); }}, 'Delete this block')));
     drawSlots();
+    drawRules();
   };
   draw();
 

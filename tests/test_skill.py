@@ -21,7 +21,7 @@ def test_examples_in_the_skill_are_right(tmp_path):
     assert text.startswith("---\nname: ftc-custom-blocks\ndescription: ") and terminal.MARK.decode() in text
     found = [json.loads(x) for x in re.findall(r"```json\n(.*?)```", text, re.S)]
     blocks = [b for f in found for b in f.get("blocks", [f])]
-    assert len(blocks) == 2
+    assert len(blocks) == 4
     put(tmp_path, blocks)
     assert check.check(tmp_path) == ([f"Block {i} “{b['label']}”: OK" for i, b in enumerate(blocks, 1)] + ["All blocks are right."], True)
     for kind in re.search(r"\| `name:motor`.*", text)[0].split("Also")[1].split("`")[1::2]:
@@ -32,7 +32,10 @@ def test_examples_in_the_skill_are_right(tmp_path):
     (dict(java="shooter.shoot($speed)"), "not valid Java"), (dict(java="a($speed); b();"), "exactly one statement"), (dict(shape="block"), "Unknown block shape"),
     (dict(slots={"sped": "value"}), "slot “sped” is not in the Java"), (dict(slots={"speed": "number"}), "unknown kind “number”"),
     (dict(slots={"speed": "name:arm"}), "unknown kind"), (dict(slots={"speed": "opt:A||B"}), "a choice is empty"), (dict(colour="red"), "must look like"),
-    (dict(java=None), "“java” is missing"), (dict(color="#112233"), "unknown key “color”"), (dict(slots=["speed"]), "must be an object")])
+    (dict(java=None), "“java” is missing"), (dict(color="#112233"), "unknown key “color”"), (dict(slots=["speed"]), "must be an object"),
+    (dict(shape="member"), "not valid Java"), (dict(rules={"inside": ["garage"]}), "unknown place “garage”"), (dict(rules={"twice": True}), "unknown rule"),
+    (dict(rules={"slots": {"x": {"type": "number"}}}), "not a slot of the kind value"), (dict(rules={"slots": {"speed": {"type": "text", "max": 1}}}), "min and max"),
+    (dict(rules={"slots": {"speed": {"type": "number", "min": 2, "max": 1}}}), "min first"), (dict(rules=[]), "must be an object")])
 def test_mistakes_are_told(tmp_path, change, message):
     put(tmp_path, [GOOD, dict(GOOD, java="shooter.other($speed);", **{k: v for k, v in change.items() if k != "java"}) | change])
     lines, good = check.check(tmp_path)

@@ -471,6 +471,43 @@ class Project:
         write_atomic(self.root / CUSTOM_FILE, (json.dumps(dict(blocks=blocks), indent=2) + "\n").encode())
 
 
+PLACES = ("file", "class", "method", "loop", "if")   # or method:name
+VALUE_TYPES = ("number", "whole", "text", "boolean")
+
+
+def rule_problem(rules, args):
+    """What is wrong with the rules of a block, or None. args: the kinds of its slots.
+
+    {"inside": [places], "notInside": [places], "once": true, "slots": {"power": {"type": "number", "min": 0, "max": 1}}}
+    """
+    if not isinstance(rules, dict):
+        return "“rules” must be an object"
+    for k, v in rules.items():
+        if k in ("inside", "notInside"):
+            if not isinstance(v, list):
+                return f"rule “{k}” must be a list"
+            for x in v:
+                if not isinstance(x, str) or x not in PLACES and not re.fullmatch(r"method:[A-Za-z_]\w*", x):
+                    return f"rule “{k}”: unknown place “{x}”"
+        elif k == "once":
+            if not isinstance(v, bool):
+                return "rule “once” must be true or false"
+        elif k == "slots":
+            if not isinstance(v, dict):
+                return "rule “slots” must be an object"
+            for name, r in v.items():
+                if args.get(name) != "value":
+                    return f"rule for “{name}”: this is not a slot of the kind value"
+                if not isinstance(r, dict) or r.get("type") not in VALUE_TYPES or set(r) - {"type", "min", "max"}:
+                    return f"rule for “{name}” needs a type ({', '.join(VALUE_TYPES)}), and may have min and max"
+                ends = [r[x] for x in ("min", "max") if x in r]
+                if any(type(x) not in (int, float) for x in ends) or ends and r["type"] not in ("number", "whole") or len(ends) == 2 and ends[0] > ends[1]:
+                    return f"rule for “{name}”: min and max must be numbers, with min first, for a number or whole"
+        else:
+            return f"unknown rule “{k}”"
+    return None
+
+
 def custom_spec(b):
     """{label, java, shape, colour, tab} written by the user -> template spec.
 
@@ -490,8 +527,14 @@ def custom_spec(b):
     colour = b.get("colour", "")
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
         colour = specs.CATEGORIES["custom"][1]
-    if b.get("shape") not in ("stmt", "expr", "anno"):
+    if b.get("shape") not in ("stmt", "expr", "anno", "member"):
         raise ProjectError("Unknown block shape.")
+    problem = rule_problem(b.get("rules", {}), args)
+    if problem:
+        raise ProjectError(problem)
+    for name, r in b.get("rules", {}).get("slots", {}).items():   # an empty slot gets a value that fits its rule
+        low = r.get("min", 0) if r.get("max", 0) >= 0 else r.get("min", r["max"])
+        args[name] = "value=" + dict(text='""', boolean="true").get(r["type"], str(max(low, 0) if r.get("max", 0) >= 0 else low))
     slug = "my_" + hashlib.sha1(java.encode()).hexdigest()[:10]
     return dict(specs.make_template(slug, "custom", b["shape"], label, java, args, b.get("tip", ""), colour),
-                tab=b.get("tab") or "My Blocks")
+                tab=b.get("tab") or "My Blocks", rules=b.get("rules", {}))

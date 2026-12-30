@@ -29,7 +29,7 @@ button:disabled { opacity: .6; }
 :is(#tree, .folders:not(.found), .recent, [role=menu]) button:not([role=tab]) { clip-path: none; box-shadow: none; background: none; padding: 4px 6px; }
 #tree button:not(.del) { padding-left: 24px; }
 #tree button:not(.del):hover { background: var(--point); }
-#tree button[aria-current=true][aria-current=true], .folders button[type]:is(:hover, :focus-visible, [aria-current=true]) { background: var(--pick); color: var(--pick-text); }
+#tree button[aria-current=true][aria-current=true], :is(#tree, .folders) button[type][type][type]:is(:hover, :focus-visible, [aria-current=true]) { background: var(--pick); color: var(--pick-text); }
 #tree ul ul { border-left-width: 2px; }
 #tree summary { padding-top: 4px; padding-bottom: 4px; }
 [role=menu] button:not([role=tab], :disabled):is(:hover, :focus-visible) { background: var(--accent); color: #fff; }

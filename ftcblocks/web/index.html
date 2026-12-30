@@ -50,7 +50,7 @@
       <li role="menuitem"><button data-do="expand">Expand everything</button></li>
       <li role="menuitem"><button data-do="top">Go to the top</button></li>
       <li role="menuitem"><button data-do="dark">Dark mode <span id="dark-state"></span></button></li>
-      <li role="menuitem"><button data-do="settings">Themes and sizes… <span>Ctrl+,</span></button></li>
+      <li role="menuitem"><button data-do="settings">Settings… <span>Ctrl+,</span></button></li>
     </ul>
   </li>
   <li role="menuitem" tabindex="0" aria-haspopup="true">Help
@@ -99,6 +99,7 @@
   <p class="status-bar-field" id="st-msg" role="status">Ready</p>
   <p class="status-bar-field" id="st-file"></p>
   <p class="status-bar-field" id="st-java"></p>
+  <p class="status-bar-field bad" id="st-rules" hidden title="Click to go to the first one"></p>
   <p class="status-bar-field" id="st-save"></p>
 </div>
 <div id="dialogs"></div>
@@ -116,6 +117,7 @@
 <script src="blocks.js"></script>
 <script src="hardware.js"></script>
 <script src="config.js"></script>
+<script src="rules.js"></script>
 <script src="custom.js"></script>
 <script src="term.js"></script>
 <script src="ai.js"></script>

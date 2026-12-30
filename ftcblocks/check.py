@@ -6,7 +6,7 @@ import re
 from . import convert, specs
 from .project import CUSTOM_FILE, ProjectError, custom_spec
 
-KEYS = {"label", "java", "shape", "tab", "colour", "tip", "slots"}
+KEYS = {"label", "java", "shape", "tab", "colour", "tip", "slots", "rules"}
 
 
 def _slot_problem(kind):

@@ -266,3 +266,9 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .sizes { display: grid; grid-template-columns: max-content minmax(80px, 1fr) 56px; gap: 6px 12px; align-items: center; margin: 6px 0; }
 .sizes output { text-align: right; }
 .sizes input[type=range] { min-width: 0; width: 100%; margin: 0; }
+.rules { border-top: 1px solid var(--line-soft); padding-top: 8px; }
+.rules h2 { margin: 0; }
+.rule-places { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.rules .row > input { flex: 0 0 90px; min-width: 0; }
+.rules .row > select { flex: 1; min-width: 0; }
+#st-rules { cursor: pointer; }

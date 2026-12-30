@@ -111,15 +111,16 @@ const Hw = {
       const name = b.getFieldValue('VAR'), type = b.getFieldValue('TYPE');
       if (!/^[A-Za-z_$][\w$]*$/.test(name) || !/^[A-Z][\w.]*$/.test(type) || declared(ws).some((v) => v.name === name)) continue;
       let home = b;
-      while (home && home.type !== 'java_class') home = home.getSurroundParent();
+      const mouth = (c) => (c.type === 'java_class' ? 'BODY' : Object.entries(Env.specs[c.type]?.holds === 'class' ? Env.specs[c.type].args : {}).find(([, a]) => a.kind === 'members')?.[0]);
+      while (home && !mouth(home)) home = home.getSurroundParent();
       // A parent class of the team's own may have the variable already.
-      const parent = home?.getFieldValue('HEAD').match(/\bextends\s+([\w.]+)/)?.[1].split('.').pop();
+      const parent = (home?.getFieldValue('HEAD') ?? Env.specs[home?.type]?.java?.[0] ?? '').match(/\bextends\s+([\w.]+)/)?.[1].split('.').pop();
       if (!home || (parent && !['LinearOpMode', 'OpMode'].includes(parent))) continue;
       let at = null;
-      for (let m = home.getInputTargetBlock('BODY'); m; m = m.getNextBlock()) if (['java_var', 'java_vars'].includes(m.type)) at = m;
+      for (let m = home.getInputTargetBlock(mouth(home)); m; m = m.getNextBlock()) if (['java_var', 'java_vars'].includes(m.type)) at = m;
       Blockly.Events.setGroup(S_.group || true);
       const v = Blockly.serialization.blocks.append({type: 'java_var', fields: {MOD: 'private', TYPE: type, NAME: name}}, ws, {recordUndo: true});
-      (at ? at.nextConnection : home.getInput('BODY').connection).connect(v.previousConnection);
+      (at ? at.nextConnection : home.getInput(mouth(home)).connection).connect(v.previousConnection);
       Blockly.Events.setGroup(false);
       Hw.added.add(v.id);
       names.push(`${type} ${name}`);

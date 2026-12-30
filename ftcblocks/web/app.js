@@ -135,7 +135,7 @@ const fromBlocks = later(async () => {
     }
     setJava(got.text);
     showErrors(got.errors, false);
-    checkDevices();
+    checkBlocks();
     save();
   } catch (e) {
     status(e.message, true);
@@ -218,7 +218,7 @@ function updateBlocks(root) {
   }
   if (!done) return showBlocks(root, true);
   ws.clearUndo();
-  checkDevices();
+  checkBlocks();
 }
 
 /** Names the methods and classes that are folded, to fold them again after a reload. */
@@ -247,7 +247,7 @@ function showBlocks(root, keepView) {
   ws.clearUndo();
   if (keepView && m.contentHeight) ws.scroll(at.x, at.y);
   else goTop();
-  checkDevices();
+  checkBlocks();
 }
 
 const goTop = () => ws.scroll(0, 0);   // the file block sits at (20, 20)
@@ -262,14 +262,21 @@ function showErrors(errors, pause) {
   if (pause) $('#paused-text').textContent = `Line ${errors[0].line} of the Java is not complete (${errors[0].message}). The blocks come back as soon as it is fixed.`;
 }
 
-/** Warns about hardwareMap names that no robot configuration contains. */
-function checkDevices() {
-  const known = new Set(Env.devices.map((d) => d.name));
+/** Warns about hardwareMap names that no robot configuration contains, and about broken rules. */
+function checkBlocks() {
+  const known = new Set(Env.devices.map((d) => d.name)), broken = Rules.check();
   for (const b of ws.getAllBlocks(false)) {
-    const name = b.getField('CONFIG') && b.getFieldValue('CONFIG');
-    if (name === null || name === false) continue;
-    b.setWarningText(known.size && !known.has(name) ? `“${name}” is not in any robot configuration of this project.` : null);
+    const name = b.getField('CONFIG') && b.getFieldValue('CONFIG'), out = [...(broken.get(b.id) || [])];
+    if (name !== null && name !== false && known.size && !known.has(name)) out.unshift(`“${name}” is not in any robot configuration of this project.`);
+    const text = out.join('\n');
+    if (text === (b.warned_ || '')) continue;
+    b.setWarningText(text || null);
+    b.warned_ = text;
   }
+  const st = $('#st-rules'), n = broken.size;
+  st.hidden = !n;
+  st.textContent = n === 1 ? 'Rules: 1 block breaks a rule' : `Rules: ${n} blocks break a rule`;
+  st.onclick = () => { const b = ws.getBlockById([...broken.keys()][0]); if (b) { ws.centerOnBlock(b.id); Blockly.common.setSelected(b); } };
 }
 
 // ---------------------------------------------------------------- files
@@ -466,6 +473,7 @@ function closeFile() {
   showErrors([], false);
   $('#java-title').textContent = 'Java';
   $('#st-java').textContent = '';
+  $('#st-rules').hidden = true;
   showSaved();
 }
 
@@ -490,7 +498,7 @@ async function deleteFile(path) {
   }
   if (config) {
     await refreshBlocks();
-    checkDevices();
+    checkBlocks();
     if (!Cfg.path) showView('code');
   }
   drawTree();
@@ -649,7 +657,7 @@ async function findConfigs() {
   Env.devices = got.project.devices;
   await openConfig(got.added[0]);
   await refreshBlocks();
-  checkDevices();
+  checkBlocks();
   status(`Added ${got.added.map((p) => p.split('/').pop()).join(', ')}`);
 }
 
@@ -826,6 +834,7 @@ function setUp() {
     extraKeys: {Tab: (c) => (c.somethingSelected() ? c.indentSelection('add') : c.replaceSelection('    ', 'end'))}});
   setUpZoom();
   BlockMenu.setUp();
+  Rules.setUp();
   cm.getInputField().setAttribute('aria-label', 'Java code');
   cm.on('change', (_, change) => {
     if (change.origin === 'blocks' || change.origin === 'setValue' || !S_.path) return;
@@ -876,6 +885,7 @@ guard(async () => {
   S_.info = await api('start');
   Sizes.set(S_.info.sizes, false);
   BlockMenu.set(S_.info.stay);
+  Rules.set(S_.info.rules);
   useProject(S_.info);
   drawWelcome();
   if (S_.project) $('#st-file').textContent = S_.project.root;

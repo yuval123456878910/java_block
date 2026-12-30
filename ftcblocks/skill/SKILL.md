@@ -45,7 +45,8 @@ project is shown as the block. The blocks are in `ftc-blocks.json` in the top fo
 |---|---|
 | `label` | Text on the block. `%name` places a slot in it. Slots that are not in the text are put at its end. |
 | `java` | The Java, with `$name` for each slot. |
-| `shape` | `stmt`: a command, exactly one statement. `expr`: a value that fits into other blocks, without `;`. `anno`: an annotation. |
+| `shape` | `stmt`: a command, exactly one statement. `expr`: a value that fits into other blocks, without `;`. `member`: a part of a class, exactly one field, method, constructor or class. `anno`: an annotation. |
+| `rules` | Optional, see Rules for a block. |
 | `tab` | Group on the My Blocks tab. Use one per subsystem. |
 | `colour` | `#rrggbb`. Give blocks of one tab the same colour, dark enough for white text. |
 | `tip` | Optional help text, shown when the mouse is over the block. |
@@ -69,9 +70,48 @@ project is shown as the block. The blocks are in `ftc-blocks.json` in the top fo
 {"label": "while the shooter is ready %%body", "java": "while (shooter.isReady()) { $$body; }", "shape": "stmt", "tab": "Shooter", "colour": "#c2406b"}
 ```
 
-## Rules
+## Parts of a class
 
-- One block is one statement or one expression. For several lines, put them in a method and make a block that calls it.
+`stmt` blocks only fit inside methods. For anything that stands in a class (or at the top of a file), use `"shape": "member"`.
+Words such as `public`, `private`, `static` and `final` can be a choice there. An empty choice, `>(none)`, leaves the word out:
+
+```json
+{
+  "label": "%access %static class %name %%body",
+  "java": "$access $static class $name { $$body; }",
+  "shape": "member", "tab": "Classes", "colour": "#5f6b7a",
+  "slots": {"access": "opt:public|private|>(none)", "static": "opt:>(none)|static", "name": "text"}
+}
+```
+
+- The mouth of a class holds fields, methods and classes. The mouth of a method holds commands.
+- Write the words in the usual order: access, `static`, `final`.
+- A class at the top of a file cannot be `private` or `static`. Make a block for each place if both are needed.
+- An annotation such as `@Config` above a class or method is a block of its own (`anno`), not a part of the member block.
+
+## Rules for a block
+
+`rules` limits how a block is used. Add them when the user asks, or when the Java only works in one place. The app enforces them
+if the user turned on **View > Settings > Experimental > Rules for my blocks**: a block that breaks a rule does not snap in, and
+Java that breaks one gets a warning. Tell the user to turn it on.
+
+```json
+{
+  "label": "feed at %power", "java": "feeder.feed($power);", "shape": "stmt", "tab": "Shooter", "colour": "#c2406b",
+  "rules": {"inside": ["loop", "method:runOpMode"], "notInside": ["if"], "once": true, "slots": {"power": {"type": "number", "min": 0, "max": 1}}}
+}
+```
+
+| Rule | Meaning |
+|---|---|
+| `inside` | The block must be somewhere inside at least one of these: `file` (at the top, not in a class), `class`, `method`, `method:name`, `loop`, `if`. |
+| `notInside` | The block may not be anywhere inside one of these. |
+| `once` | `true`: only one of this block in a file. |
+| `slots` | For slots of the kind `value`: a `type` (`number`, `whole`, `text`, `boolean`) and for numbers `min` and `max`. Only written-out values are judged, not variables or method calls. |
+
+## Good blocks
+
+- One block is one statement, one expression or one part of a class. For several lines, put them in a method and make a block that calls it.
 - Two blocks cannot have the same `java`.
 - Do not make a block for something FTC Blocks already has: motor power, servo position, gamepad, telemetry, sleep, timers,
   if, loops and variables. A block of the user's own takes the place of the built-in one for the same Java.

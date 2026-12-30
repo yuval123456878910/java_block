@@ -29,13 +29,18 @@ browser instead. `--browser` does the same anywhere.
   Claude Code, Codex and Antigravity can make them too: ask for example "make blocks for my shooter class".
   When you start one in the AI pane, the app adds a skill to the project that explains how (`.claude/skills` or `.agents/skills`),
   and new blocks appear by themselves.
+  A block can be a command, a value, an annotation, or a part of a class: a field, a method or a whole class, with
+  `public` / `private` / `static` as a choice.
+- **Rules for your blocks (experimental):** turn them on in **View > Settings > Experimental**. Then **My blocks** lets you say where a
+  block may go, that it is used only once, and which values it accepts. A block that breaks a rule does not snap in, and Java that
+  breaks one gets a warning.
 - **Robot Configuration:** edit the hubs, ports, cameras and Limelight in `TeamCode/src/main/res/xml`. It
   points out duplicate names and ports, and blocks warn when they use a device that is not configured.
   The drop-down at the top switches between all configurations of the project.
   Undo and Redo work here too, and a removed Control Hub can be added again.
 - **File > Find robot configurations in a folder** searches a folder, and all folders in it, for configurations and copies
   the ones you choose into the project.
-- **View > Themes and sizes** (Ctrl+,) has six themes: Windows 7, Windows XP, Windows 98, NES, PlayStation and Modern (like Scratch).
+- **View > Settings** (Ctrl+,) has six themes: Windows 7, Windows XP, Windows 98, NES, PlayStation and Modern (like Scratch).
   It also sets the size of the menu blocks, the letters and every pane. Panes and dialogs can be resized by dragging their edges too.
 - **Keep the block menu open when I click, drag or zoom**, in the same window, leaves the menu open until you click its category again or press Escape.
 - Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.

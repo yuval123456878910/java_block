@@ -186,7 +186,20 @@ async function settingsDialog() {
     show();
     return [el('label', {htmlFor: 'size-' + k}, label), bar, out];
   });
-  await dialog('Themes and sizes', el('div', {}, el('h2', {}, 'Theme'), looks,
+  const rules = el('input', {type: 'checkbox', id: 'set-rules', checked: Rules.on, onchange: () => guard(async () => {
+    Rules.set(rules.checked);
+    await api('settings', {rules: rules.checked});
+  })});
+  const experimental = el('div', {id: 'set-experimental', role: 'tabpanel', hidden: true},
+    el('p', {}, 'New things that may still change. They are off until you turn them on.'),
+    el('div', {}, rules, el('label', {htmlFor: 'set-rules'}, 'Rules for my blocks')),
+    el('p', {className: 'hint'}, 'Give your own blocks rules in the My blocks window: where a block may go, whether it may be used only once, and which values it accepts. '
+      + 'A block that breaks a rule does not snap in, and Java that breaks one gets a warning. The Java itself is never changed.'),
+    el('button', {type: 'button', id: 'set-myblocks', onclick: () => guard(() => run('custom'))}, 'Open My blocks…'));
+  const pick = (i) => { [look, experimental].forEach((p, k) => { p.hidden = k !== i; tabs.children[k].setAttribute('aria-selected', String(k === i)); }); };
+  const tabs = el('div', {className: 'pane-tools', role: 'tablist'}, ['Themes and sizes', 'Experimental'].map((t, i) =>
+    el('button', {type: 'button', role: 'tab', 'aria-selected': String(!i), onclick: () => pick(i)}, t)));
+  const look = el('div', {role: 'tabpanel'}, el('h2', {}, 'Theme'), looks,
     el('div', {}, dark, el('label', {htmlFor: 'set-dark'}, theme().dark ? 'Dark mode (this theme is always dark)' : 'Dark mode')),
     el('h2', {style: 'margin-top:14px'}, 'Sizes'), el('div', {className: 'sizes'}, rows.flat()),
     el('div', {}, stay, el('label', {htmlFor: 'set-stay'}, 'Keep the block menu open when I click, drag or zoom')),
@@ -194,5 +207,6 @@ async function settingsDialog() {
     el('button', {type: 'button', onclick: () => {
       Sizes.set(Object.fromEntries(Object.entries(SIZES).map(([k, s]) => [k, s[4]])));
       Object.values(sliders).forEach((f) => f());
-    }}, 'Normal sizes')), [['Close', null]], 560);
+    }}, 'Normal sizes'));
+  await dialog('Settings', el('div', {}, tabs, look, experimental), [['Close', null]], 560);
 }

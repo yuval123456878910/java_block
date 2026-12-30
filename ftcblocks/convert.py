@@ -10,6 +10,7 @@ out byte for byte.  Only blocks that are new, or whose number of parts changed, 
 written from the default layout.
 """
 
+import itertools
 import json
 import re
 import threading
@@ -181,7 +182,27 @@ class _Block:
 
 # ------------------------------------------------------------------ templates
 
-_WRAP = {"stmt": ("class A { void m() { ", " } }"), "expr": ("class A { Object o = ", "; }"), "anno": ("class A { ", " void m(); }")}
+_WRAP = {"stmt": ("class A { void m() { ", " } }"), "expr": ("class A { Object o = ", "; }"), "anno": ("class A { ", " void m(); }"), "member": ("class A { ", " }")}
+_MODIFIERS = {"public", "protected", "private", "static", "final", "abstract", "synchronized", "volatile", "transient"}
+_BODIES = ("block", "constructor_body", "class_body")
+_IN_CLASS = ("program", "class_body", "interface_body", "enum_body_declarations")
+_MEMBERS = {"class_declaration", "interface_declaration", "enum_declaration", "method_declaration", "constructor_declaration",
+            "field_declaration", "static_initializer"}
+# What the mouth of a block is, for the rules about where blocks may go
+_HOLDS = {"class_declaration": "class", "interface_declaration": "class", "method_declaration": "method", "constructor_declaration": "method",
+          "while_statement": "loop", "do_statement": "loop", "for_statement": "loop", "enhanced_for_statement": "loop", "if_statement": "if"}
+
+
+def _mouth(node):
+    """The name of the mouth $$name; that stands alone in a {...} node, or None."""
+    if node.type in _BODIES and node.named_child_count == 1:
+        m = re.match(r"\$\$(\w+)", node.named_children[0].text.decode())
+        return m and m[1]
+
+
+def _choice(node):
+    """The name of the slot in place of a word such as public; see Template._parse."""
+    return node.text[2:].decode() if node.type == "marker_annotation" and node.text[1:2] == b"$" else None
 
 
 def _template_node(shape, root):
@@ -190,6 +211,8 @@ def _template_node(shape, root):
         return body.children[1].child_by_field_name("body").children[1]
     if shape == "expr":
         return body.children[1].child_by_field_name("declarator").child_by_field_name("value")
+    if shape == "member":
+        return body.children[1] if body.children[1].type in _MEMBERS else None
     return body.children[1].children[0].children[0]
 
 
@@ -204,20 +227,42 @@ class Template:
         self.spec = spec
         self.nodes, self.default = [], None
         for java in spec["java"]:
-            pre, post = _WRAP[spec["shape"]]
-            raw = (pre + java + post).encode()
-            root = parse(raw).root_node
-            if root.has_error:
-                raise TemplateError(f"not valid Java: {java}")
+            raw, root, java = self._parse(spec, java)
             node = _template_node(spec["shape"], root)
             if node is None or raw[node.start_byte:node.end_byte].decode() != java:
-                raise TemplateError("a block must be exactly one " + dict(stmt="statement (ending with ;)", expr="expression", anno="annotation")[spec["shape"]])
+                raise TemplateError("a block must be exactly one " + dict(stmt="statement (ending with ;)", expr="expression", anno="annotation",
+                                                                          member="field, method or class")[spec["shape"]])
             self.nodes.append(node)
             segs = self._segments(raw, node)
             self.default = self.default or segs
+        spec["holds"] = _HOLDS.get(self.nodes[0].type)
         names = {h.get("f") or h.get("v") or h.get("s") for h in self.default if isinstance(h, dict)}
         if names != set(spec["args"]):
             raise TemplateError(f"slots in the Java ({', '.join(sorted(names)) or 'none'}) do not match the block's slots")
+
+    @staticmethod
+    def _parse(spec, java):
+        """Two kinds of slots are not Java by themselves, so the parser gets something of the same meaning:
+
+        a choice of words such as public ($access) becomes an annotation (@$access), and the mouth of a class
+        ($$body;) becomes a field ($$body $$body;).
+        """
+        pre, post = _WRAP[spec["shape"]]
+        text = java
+        for name, a in spec["args"].items():
+            if a["kind"] == "opt" and {v for _, v in a["options"]} - {""} <= _MODIFIERS:
+                text = re.sub(rf"(?<![\w$@.])\${name}\b(?=\s+[\w$@])", f"@${name}", text)
+        mouths = [m.span() for m in re.finditer(r"\$\$\w+(?=\s*;)", text)]
+        for picked in itertools.product((False, True), repeat=min(len(mouths), 4)):
+            out = text
+            for (s, e), member in reversed(list(zip(mouths, picked))):
+                if member:
+                    out = out[:e] + " " + out[s:e] + out[e:]
+            raw = (pre + out + post).encode()
+            root = parse(raw).root_node
+            if not root.has_error:
+                return raw, root, out
+        raise TemplateError(f"not valid Java: {java}")
 
     def kind(self, name):
         try:
@@ -230,10 +275,13 @@ class Template:
 
         def walk(n):
             text = n.text.decode()
-            if n.type == "block" and n.named_child_count == 1 and n.named_children[0].text.startswith(b"$$"):
-                name = n.named_children[0].text.decode()[2:].rstrip("; ")
-                self.kind(name)
+            name = _mouth(n)
+            if name:
+                self.kind(name)["kind"] = "members" if n.type == "class_body" else "body"
                 holes.append((n.start_byte + 1, n.end_byte - 1, dict(s=name, k="b", n=0, one=1, ci=None, t="", h="")))
+            elif _choice(n):
+                self.kind(_choice(n))
+                holes.append((n.start_byte, n.end_byte + (raw[n.end_byte:n.end_byte + 1] == b" "), dict(f=_choice(n), a=" ")))
             elif n.type in ("identifier", "type_identifier") and text[0] == "$":
                 k = self.kind(text[1:])
                 if k["kind"] == "value":
@@ -257,16 +305,22 @@ class Template:
             segs.append(raw[at:node.end_byte].decode())
         return segs
 
-    def match(self, conv, node):
+    def match(self, conv, node, start=None):
+        """start: where the block begins if annotations before it are blocks of their own."""
+        start = node.start_byte if start is None else start
         for t in self.nodes:
             binds = []
-            if self._match(conv, t, node, binds) and self._consistent(conv, binds):
-                b = _Block(conv, self.spec["type"], node.start_byte, node.end_byte)
+            if self._match(conv, t, node, binds, start) and self._consistent(conv, binds):
+                b = _Block(conv, self.spec["type"], start, node.end_byte)
                 for kind, name, arg in binds:
                     if kind == "v":
                         b.v(name, arg, d=self.kind(name)["default"] or "null")
                     elif kind == "s":
                         conv.body(b, name, arg)
+                    elif kind == "m":
+                        s, e, after = arg
+                        b.fields[name] = conv.src(s, e)
+                        b.holes.append((s, after, dict(f=name, a=conv.src(e, after) or " ")))
                     else:
                         b.f(name, *arg, **({"q": 1} if kind == "q" else {}))
                 return b.done()
@@ -292,7 +346,29 @@ class Template:
             return bool(re.match(pattern, last))
         return True
 
-    def _match(self, conv, t, n, binds):
+    def _match_modifiers(self, conv, want, have, after, binds):
+        """want, have: the words before a declaration; after: where the rest of it starts."""
+        i = 0
+        for t in want:
+            name, now = _choice(t), have[i] if i < len(have) else None
+            if name:
+                values = [v for _, v in self.kind(name)["options"]]
+                nxt = have[i + 1].start_byte if i + 1 < len(have) else after
+                if now and now.text.decode() in values:
+                    binds.append(("m", name, (now.start_byte, now.end_byte, nxt)))
+                    i += 1
+                elif "" in values:
+                    at = now.start_byte if now else after
+                    binds.append(("m", name, (at, at, at)))
+                else:
+                    return False
+            elif now and now.text == t.text:
+                i += 1
+            else:
+                return False
+        return i == len(have)
+
+    def _match(self, conv, t, n, binds, start=0):
         text = t.text
         if t.type in ("identifier", "type_identifier") and text[:1] == b"$":
             name = text[1:].decode()
@@ -310,10 +386,13 @@ class Template:
                 return False
             binds.append(("q", text[2:-1].decode(), (n.start_byte + 1, n.end_byte - 1)))
             return True
-        if t.type == "block" and t.named_child_count == 1 and t.named_children[0].text.startswith(b"$$"):
-            binds.append(("s", t.named_children[0].text.decode()[2:].rstrip("; "), n))
+        if _mouth(t):
+            binds.append(("s", _mouth(t), n))
             return True
         tc, nc = real(t), real(n)
+        mods = [real(c.pop(0)) if c and c[0].type == "modifiers" else [] for c in (tc, nc)]
+        if any(mods) and not (nc and self._match_modifiers(conv, mods[0], [c for c in mods[1] if c.start_byte >= start], nc[0].start_byte, binds)):
+            return False
         if not tc or not nc:
             return text == n.text
         return len(tc) == len(nc) and all(self._match(conv, a, b, binds) for a, b in zip(tc, nc))
@@ -338,11 +417,12 @@ class Registry:
         for lst in self.by_root.values():   # blocks that accept any variable name go last
             lst.sort(key=lambda t: any(a["kind"] == "name" and specs.NAME_KINDS.get(a["sub"], (0, ".*"))[1] == ".*"
                                        for a in t.spec["args"].values()))
+        self.spaced = set(_SPACE_BEFORE) | {k for k, t in self.templates.items() if t.spec["shape"] == "member" and t.nodes[0].type != "field_declaration"}
         self.annos = {"java_annotation"} | {k for k, t in self.templates.items() if t.spec["shape"] == "anno"}
 
-    def match(self, conv, shape, node):
+    def match(self, conv, shape, node, start=None):
         for t in self.by_root.get((shape, node.type), ()):
-            hit = t.match(conv, node)
+            hit = t.match(conv, node, start)
             if hit:
                 return hit
         return None
@@ -355,7 +435,7 @@ class Registry:
 
 class _EnumValues:
     """Stands in for the run of constants at the top of an enum."""
-    type, is_named, children = "enum_values", True, []
+    type, is_named, children, parent = "enum_values", True, [], None
 
     def __init__(self, start, end):
         self.start_byte, self.end_byte = start, end
@@ -486,6 +566,10 @@ class Converter:
             hit = self.reg.match(self, "stmt", n)
             if hit:
                 return hit
+        if n.parent and n.parent.type in _IN_CLASS:
+            hit = self.reg.match(self, "member", n, start)
+            if hit:
+                return hit
         fn = getattr(self, "s_" + n.type, None)
         b = _Block(self, "", start, n.end_byte)
         return (fn and fn(n, b)) or self.raw(n, start)
@@ -495,7 +579,7 @@ class Converter:
     def body(self, b, name, n):
         """n is a {...} node."""
         kids = n.children
-        b.s(name, kids[1:-1], kids[0].end_byte, kids[-1].start_byte)
+        b.s(name, self._members(n) if n.type == "class_body" else kids[1:-1], kids[0].end_byte, kids[-1].start_byte)
 
     def loose(self, b, name, n, after):
         """The body of if/for/while...: {...} or a single statement starting after byte ``after``."""
@@ -1108,7 +1192,7 @@ class Writer:
                 gap = pre
             else:
                 lines = pre.count("\n") if "pre" in d else (
-                    2 if (k["type"] in _SPACE_BEFORE or k["type"] in annos) and prev_kid and prev_kid["type"] not in annos else 1)
+                    2 if (k["type"] in self.reg.spaced or k["type"] in annos) and prev_kid and prev_kid["type"] not in annos else 1)
                 gap = "\n" * max(1, lines) + at
                 if prev_kid is None:
                     gap = "" if b["type"] == "java_file" else "\n" + at
@@ -1187,6 +1271,9 @@ def blocks_to_java(block, registry):
 
 def snippet(java, registry):
     """Palette entry for a piece of Java: no source data, literals as replaceable shadows."""
+    def inside(b):   # the class or method around it may be shown as a block of the user's own
+        return next(i["block"] for i in b["inputs"].values() if isinstance(i["block"], list))
+
     shape = {"@m ": "m", "@e ": "expr"}.get(java[:3], "stmt")
     java = java[3:] if java[0] == "@" and java[1:3] in ("m ", "e ") else java
     if shape == "expr":
@@ -1199,12 +1286,12 @@ def snippet(java, registry):
         if shape == "m" and conv.root.has_error or shape == "m" and not re.search(r"\b(class|import|enum)\b", java.split("{")[0]):
             bare = java.startswith("@") and "\n" not in java   # an annotation needs something to sit on
             conv = Converter("class MyClass {\n" + java + "\nvoid x();" * bare + "\n}", registry)
-            out = conv.file()["inputs"]["BODY"]["block"][0]["inputs"]["BODY"]["block"]
+            out = inside(conv.file()["inputs"]["BODY"]["block"][0])
             out = out[:1] if bare else out
         else:
             out = conv.file()["inputs"]["BODY"]["block"]
             if shape == "stmt":
-                out = out[0]["inputs"]["BODY"]["block"][0]["inputs"]["BODY"]["block"]
+                out = inside(inside(out[0])[0])
     if conv.root.has_error:
         raise ValueError(f"bad snippet: {java}")
 
@@ -1226,8 +1313,8 @@ def template_example(spec):
     java = spec["java"][0]
     for name, a in spec["args"].items():
         java = re.sub(rf"\$\$ *{name} *;", "", java)
-        java = re.sub(rf"\${name}\b", lambda _: a["default"] or "x", java)
-    return {"stmt": "", "expr": "@e ", "anno": "@m "}[spec["shape"]] + java
+        java = re.sub(rf"\${name}\b", lambda _: a["default"] if a["kind"] == "opt" else a["default"] or "x", java)
+    return {"stmt": "", "expr": "@e ", "anno": "@m ", "member": "@m "}[spec["shape"]] + java
 
 
 def missing_imports(text, project_classes=()):

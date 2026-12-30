@@ -24,7 +24,7 @@ button.default:not([role=tab], :disabled):hover { background: linear-gradient(90
 button:disabled { opacity: .55; }
 :is(#tree, .folders:not(.found), .recent, [role=menu]) button:not([role=tab]) { border: 1px solid transparent; border-image: none; background: none; font-weight: 400; }
 :is(#tree, .folders:not(.found)) button:not([role=tab]):hover { background: var(--point); }
-#tree button[aria-current=true][aria-current=true], .folders button[type]:is(:focus-visible, [aria-current=true]) { background: linear-gradient(90deg, #3e8ca5, transparent); }
+#tree button[aria-current=true][aria-current=true], :is(#tree, .folders) button[type][type][type]:is(:focus-visible, [aria-current=true]) { background: linear-gradient(90deg, #3e8ca5, transparent); }
 [role=menu] button:not([role=tab], :disabled):is(:hover, :focus-visible) { background: linear-gradient(90deg, #3e8ca5, transparent); }
 .window, .pane, #work > article, ul[role=menu], .blocklyDropDownDiv, .blocklyWidgetDiv .blocklyMenu { border: 2px solid #fff !important; border-radius: 7px; box-shadow: inset 0 0 3px 2px #0005, 0 0 0 1px #777; }
 .pane, #work > article { overflow: hidden; }

@@ -56,7 +56,7 @@ const Cfg = {
       S_.project.devices = Env.devices = got.devices;
       S_.info.robot = got.robot;
       showPalette(S_.tab);
-      checkDevices();
+      checkBlocks();
       this.drawSide();
     });
   },
