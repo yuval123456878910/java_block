@@ -661,8 +661,8 @@ const COMMANDS = {
     if (!S_.path) throw new Error('Open a file first.');
     return renameAt(cm.getCursor());
   },
-  undo: () => (cm.hasFocus() ? cm.undo() : ws.undo(false)),
-  redo: () => (cm.hasFocus() ? cm.redo() : ws.undo(true)),
+  undo: () => (!$('#view-config').hidden ? Cfg.undo() : cm.hasFocus() ? cm.undo() : ws.undo(false)),
+  redo: () => (!$('#view-config').hidden ? Cfg.redo() : cm.hasFocus() ? cm.redo() : ws.undo(true)),
   viewBoth: () => layout(''),
   viewBlocks: () => layout('only-blocks'),
   viewJava: () => layout('only-java'),
@@ -799,6 +799,8 @@ function setUp() {
       return;
     }
     if (!(e.ctrlKey || e.metaKey) || $('.shade') || e.target.closest('#term')) return;
+    const step = {z: e.shiftKey ? 'redo' : 'undo', y: 'redo'}[e.key.toLowerCase()];
+    if (step && !$('#view-config').hidden && !e.target.closest('#ai')) { e.preventDefault(); return Cfg[step](); }
     const key = {s: 'save', o: 'open', f: 'find', i: 'assistant'}[e.key.toLowerCase()];
     if (!key || (key === 'find' && cm.hasFocus())) return;
     e.preventDefault();

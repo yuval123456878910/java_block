@@ -28,6 +28,7 @@ browser instead. `--browser` does the same anywhere.
   tab and colour. They are saved in `ftc-blocks.json` in the project, so the whole team gets them.
 - **Robot Configuration:** edit the hubs, ports, cameras and Limelight in `TeamCode/src/main/res/xml`. It
   points out duplicate names and ports, and blocks warn when they use a device that is not configured.
+  Undo and Redo work here too, and a removed Control Hub can be added again.
 - Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.
 - **File > Combine OpModes into one file** puts several OpModes in one Java file; the robot still lists each one.
 - **Hardware names fill themselves in.** Choose a device in a `set … to hardware … named …` block and its type and

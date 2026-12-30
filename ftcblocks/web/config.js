@@ -3,10 +3,36 @@
 
 const Cfg = {
   path: null, tree: null, stamp: null, xml: '', problems: [],
+  past: [], future: [], now: '', typing: null,   // for undo: earlier and later versions of the tree, as JSON
 
-  close() { Object.assign(this, {path: null, tree: null, stamp: null}); this.draw(); },
+  close() { Object.assign(this, {path: null, tree: null, stamp: null}); this.forget(); this.draw(); },
+
+  forget() { Object.assign(this, {past: [], future: [], now: JSON.stringify(this.tree), typing: null}); },
+
+  /** Goes one change back, or forward again. */
+  step(from, to) {
+    if (!this.path || !this[from].length) return status(from === 'past' ? 'Nothing to undo here' : 'Nothing to redo here');
+    this[to].push(this.now);
+    this.now = this[from].pop();
+    this.tree = JSON.parse(this.now);
+    this.typing = null;
+    this.draw();
+    this.save();
+    status(from === 'past' ? 'Undone' : 'Done again');
+  },
+
+  undo() { this.step('past', 'future'); },
+  redo() { this.step('future', 'past'); },
 
   changed(redraw) {
+    const box = redraw ? null : document.activeElement, now = JSON.stringify(this.tree);
+    if (now !== this.now) {
+      if (!box || box !== this.typing) this.past.push(this.now);   // typing in one box is one step
+      this.future = [];
+      this.now = now;
+      this.typing = box;
+      this.showUndo();
+    }
     if (redraw) this.draw();
     $('#cfg-saved') && ($('#cfg-saved').textContent = 'Saving…');
     this.save();
@@ -33,6 +59,24 @@ const Cfg = {
       checkDevices();
       this.drawSide();
     });
+  },
+
+  showUndo() {
+    if (!$('#cfg-undo')) return;
+    $('#cfg-undo').disabled = !this.past.length;
+    $('#cfg-redo').disabled = !this.future.length;
+  },
+
+  /** The hub inside the Control Hub, with its built-in IMU. */
+  addControlHub() {
+    let p = this.tree.kids.find((k) => k.tag === 'LynxUsbDevice' && k.attrs.serialNumber === '(embedded)');
+    if (!p) this.tree.kids.unshift(p = {tag: 'LynxUsbDevice', attrs: {name: 'Control Hub Portal', serialNumber: '(embedded)'}, kids: []});
+    p.attrs.parentModuleAddress = '173';
+    const names = JSON.stringify(this.tree).includes('"name":"imu"');
+    p.kids.unshift({tag: 'LynxModule', attrs: {name: 'Control Hub', port: '173'},
+      kids: [{tag: 'ControlHubImuBHI260AP', attrs: {name: names ? 'imu2' : 'imu', port: '0', bus: '0'}, kids: []}]});
+    this.changed(true);
+    status('Added the Control Hub');
   },
 
   /** Moves or creates a device on a connector. tag '' removes it. */
@@ -70,6 +114,9 @@ const Cfg = {
     view.replaceChildren(
       el('div', {id: 'cfg-main', className: 'has-scrollbar'},
         el('div', {className: 'cfg-top'}, el('h1', {}, this.path.split('/').pop().replace(/\.xml$/, '')),
+          el('button', {id: 'cfg-undo', title: 'Ctrl+Z', onclick: () => this.undo()}, 'Undo'),
+          el('button', {id: 'cfg-redo', title: 'Ctrl+Y', onclick: () => this.redo()}, 'Redo'),
+          this.hubs().some((h) => h.attrs.port === '173') ? null : el('button', {id: 'cfg-control', className: 'default', onclick: () => this.addControlHub()}, '+ Control Hub'),
           el('button', {onclick: addHub('LynxModule', 'Expansion Hub')}, '+ Expansion Hub'),
           el('button', {onclick: addHub('ServoHub', 'Servo Hub')}, '+ Servo Hub'),
           el('button', {onclick: addUsb('Webcam', {name: '', serialNumber: ''})}, '+ Webcam'),
@@ -78,6 +125,7 @@ const Cfg = {
         usb.length ? this.panel('USB and cameras', usb.map((u) => this.usbRow(u))) : null),
       el('div', {id: 'cfg-side'}, el('div', {id: 'cfg-problems'}), el('pre', {className: 'has-scrollbar'})));
     $('#cfg-main').scrollTop = top;
+    this.showUndo();
     this.drawSide();
   },
 
@@ -95,9 +143,13 @@ const Cfg = {
 
   remove(parent, n, what) {
     return el('button', {onclick: async () => {
-      if (n.kids.length && !(await ask('Remove', `Remove ${what} and the ${n.kids.length} devices on it?`, 'Remove', 'Cancel'))) return;
+      const main = n.attrs.port === '173' && n.tag === 'LynxModule', count = n.kids.length;
+      const text = `Remove ${what}${count ? ` and the ${count === 1 ? 'device' : count + ' devices'} on it` : ''}?`;
+      if ((main || count) && !(await ask('Remove', main ? text + ' A robot with a Control Hub needs it.' : text, 'Remove', 'Cancel'))) return;
+      if (!parent.kids.includes(n)) return;   // reloaded while the question was open
       parent.kids.splice(parent.kids.indexOf(n), 1);
       this.changed(true);
+      status(`Removed ${what}. Undo (Ctrl+Z) brings it back.`);
     }}, 'Remove');
   },
 
@@ -157,6 +209,7 @@ const Cfg = {
 async function loadConfig(path) {
   const got = await api('config_read', {path});
   Object.assign(Cfg, {path, tree: got.tree, stamp: got.stamp, xml: got.xml, problems: got.problems});
+  Cfg.forget();
   Cfg.draw();
 }
 
