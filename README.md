@@ -44,7 +44,7 @@ browser instead. `--browser` does the same anywhere.
   that variable, method or class, and leaves other things with the same name alone.
 - **Delete** a file with the ✕ next to it, and a block with the Delete key. Deleted files are kept in the backups folder.
 - **View > Dark mode** switches the whole window to dark colours, and is remembered.
-- **AI assistant** (`Ctrl+I`): ask Claude about your code or for a change. See below.
+- **AI assistant** (`Ctrl+I`): ask Claude or Gemini about your code or for a change. See below.
 - Missing FTC imports are added when a block needs them.
 
 ## Good to know
@@ -59,17 +59,23 @@ browser instead. `--browser` does the same anywhere.
 
 ## AI assistant
 
-There are two ways to use Claude:
+There are three ways to use an assistant:
 
 - **Claude Code**, for a Claude plan such as Pro or Max. If it is installed, the **Claude Code** tab of the AI pane
   runs it in your project folder, with your own login. Files it changes are reloaded here.
-- **The API chat tab**, for a Claude Console account. The rest of this section is about this one.
+- **Gemini**, with your Google account and nothing to install. The **Gemini** tab opens Google AI Studio in your browser, where
+  you sign in and create a key to paste once. (Android Studio's own sign-in is a private service of Google that other programs may not use.)
+- **The Claude chat tab**, for a Claude Console account.
 
-The assistant is Claude. It can read the project's Java files and robot configurations, explain code, and propose
+Google counts the free use of a key in requests per model, and sets the limits. To save requests, the open file goes along with
+your question, the chat starts with a Flash-Lite model, and at its limit it goes on with the next small model. The larger
+models are only used if you choose them. If billing is on for your key, Google charges for use.
+
+Both chats work the same way. The assistant can read the project's Java files and robot configurations, explain code, and propose
 changes. You see every change first and accept or decline it; accepted ones have an **Undo** button. It checks
 syntax but cannot compile or run code, so test new code with the robot's wheels off the ground.
 
-It needs a [Claude Console](https://platform.claude.com/) account, which is billed for what you use (the pane shows
+The Claude chat needs a [Claude Console](https://platform.claude.com/) account, which is billed for what you use (the pane shows
 roughly how much). A Claude Pro plan does not cover this. Choose **Account…** and either sign in or paste an API key:
 
 ```bash
@@ -77,7 +83,8 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 ```
 
 A pasted key is stored in `.ftcblocks/ai.json` in your home folder, never in the project. Your questions and the
-files Claude reads are sent to Anthropic; nothing is sent until you connect an account and ask something.
+files Claude reads are sent to Anthropic. The Google key is in `.ftcblocks/gemini.json`, and what Gemini reads is sent to Google,
+which may use it to improve its products when the key is used for free. Nothing is sent until you connect an account and ask something.
 
 ## For developers
 
@@ -87,6 +94,7 @@ files Claude reads are sent to Anthropic; nothing is sent until you connect an a
 | `ftcblocks/convert.py` | Java to blocks (tree-sitter) and blocks to Java |
 | `ftcblocks/config.py` | Robot configuration XML, following the FTC SDK |
 | `ftcblocks/ai.py` | The assistant: talking to Claude, its tools, accepting and undoing changes |
+| `ftcblocks/gemini.py` | The same assistant with Google's Gemini |
 | `ftcblocks/refactor.py` | Renaming variables, methods and classes |
 | `ftcblocks/terminal.py` | The terminal that runs the user's own Claude Code |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |

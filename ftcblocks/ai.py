@@ -142,6 +142,9 @@ def disconnect():
 class Assistant:
     """One conversation about one project."""
 
+    NAME = "Claude"
+    explain = staticmethod(explain)
+
     def __init__(self, project, lock, client=make_client):
         self.project, self.lock, self.client = project, lock, client
         self.messages = []        # only ever appended to: Claude's thinking is tied to what came before it
@@ -175,18 +178,23 @@ class Assistant:
             raise AiError("Type a question first.")
         with self.news:
             if self.running:
-                raise AiError("Claude is still working on the last question.")
+                raise AiError(f"{self.NAME} is still working on the last question.")
             self.running, self.stopping = True, False
         self.emit("user", text=text)
         about = [f"Open in the editor: {path}"] if path else []
         if selection.strip():
             about.append(f"Selected Java:\n{selection[:20000]}")
-        content = [dict(type="text", text=text)]
-        if about:
-            content.append(dict(type="text", text="<editor>\n" + "\n".join(about) + "\n</editor>"))
+        texts = [text] + (["<editor>\n" + "\n".join(about) + "\n</editor>"] if about else [])
         start = len(self.messages)
-        self.messages.append(dict(role="user", content=content))
+        self.messages.append(self._message(texts + self._context(path)))
         threading.Thread(target=self._run, args=(start,), daemon=True).start()
+
+    def _context(self, path):
+        """What the assistant gets to see of the project without asking for it."""
+        return []
+
+    def _message(self, texts):
+        return dict(role="user", content=[dict(type="text", text=t) for t in texts])
 
     def stop(self):
         self.stopping = True
@@ -236,7 +244,7 @@ class Assistant:
         except _Stopped:
             self.emit("note", text="Stopped.")
         except Exception as e:
-            self.emit(*(("note",) if self.stopping else ("error",)), text="Stopped." if self.stopping else explain(e))
+            self.emit(*(("note",) if self.stopping else ("error",)), text="Stopped." if self.stopping else self.explain(e))
         finally:
             self.stream = None
             with self.news:

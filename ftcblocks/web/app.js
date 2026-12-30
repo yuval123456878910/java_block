@@ -723,6 +723,7 @@ const COMMANDS = {
   combine: combineOpModes,
   assistant: () => Ai.toggle(),
   claudeCode: () => Ai.open('code'),
+  gemini: () => Ai.open('gemini'),
   collapseClasses: () => {   // classes inside another class; a file's only class stays open
     ws.getAllBlocks(false).filter((b) => b.type === 'java_class' && b.getSurroundParent()?.type === 'java_class').forEach((b) => b.setCollapsed(true));
     goTop();

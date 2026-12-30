@@ -1,9 +1,18 @@
 'use strict';
-// The AI pane. One tab runs Claude Code (term.js); the other is a chat with Claude through the API,
-// which can look at the project and propose changes to it.
+// The AI pane. One tab runs Claude Code (term.js); the others are chats with Claude and with Gemini through
+// their APIs, which can look at the project and propose changes to it. Both chats use the same part of the page.
+
+const CHATS = {
+  chat: {who: 'claude', name: 'Claude', button: 'Connect with an API key…', about: [
+    'A chat with Claude that can explain your code, find mistakes and propose changes, which you accept or decline.',
+    'It needs a Claude Console account: an API key that Anthropic bills for what you use. For a Claude plan such as Pro, use the Claude Code tab.']},
+  gemini: {who: 'gemini', name: 'Gemini', button: 'Connect my Google account…', about: [
+    'A chat with Google’s Gemini that can explain your code, find mistakes and propose changes, which you accept or decline.',
+    'It uses your Google account. There is nothing to install.']},
+};
 
 const Ai = {
-  next: 0, run: 0, busy: false, account: null, cards: {}, bubble: null,
+  who: null, next: 0, run: 0, busy: false, account: null, cards: {}, bubble: null,
 
   async toggle() {
     if ($('#ai').hidden) return this.open();
@@ -11,20 +20,47 @@ const Ai = {
     this.resized();
   },
 
-  /** Shows the pane, on the given tab: 'code' or 'chat'. */
+  /** Shows the pane, on the given tab: 'code', 'chat' or 'gemini'. */
   async open(tab) {
     if (!$('#ai').childElementCount) this.build();
     $('#ai').hidden = $('#ai-split').hidden = false;
     this.tab = tab || this.tab;
-    if (this.tab !== 'code') this.setAccount((await api('ai_account')).account);
-    this.tab ||= this.account ? 'chat' : 'code';
-    for (const t of ['code', 'chat']) {
-      $(`#ai-tab-${t}`).setAttribute('aria-selected', String(t === this.tab));
-      $(`#ai-${t}`).hidden = t !== this.tab;
+    if (!this.tab) {
+      const [claude, gemini] = await Promise.all(['claude', 'gemini'].map((who) => api('ai_account', {who})));
+      this.tab = claude.account ? 'chat' : gemini.account ? 'gemini' : 'code';
     }
+    for (const t of ['code', 'chat', 'gemini']) $(`#ai-tab-${t}`).setAttribute('aria-selected', String(t === this.tab));
+    $('#ai-code').hidden = this.tab !== 'code';
+    $('#ai-chat').hidden = this.tab === 'code';
+    if (this.tab !== 'code') await this.showChat(CHATS[this.tab]);
     this.resized();
     if (this.tab === 'code') Term.focus();
     else (this.account ? $('#ai-text') : $('#ai-connect')).focus();
+  },
+
+  async showChat(chat) {
+    $('#ai-chat').setAttribute('aria-labelledby', 'ai-tab-' + this.tab);
+    if (this.who === chat.who) return;
+    this.who = chat.who;
+    this.name = chat.name;
+    $('#ai-about').replaceChildren(...chat.about.map((p) => el('p', {}, p)));
+    $('#ai-connect').textContent = chat.button;
+    $('#ai-text').setAttribute('aria-label', 'Message to ' + chat.name);
+    this.reset();
+    const run = this.run;
+    const [account, got] = await Promise.all([this.api('ai_account'), this.api('ai_poll')]);
+    if (run !== this.run) return;   // already on another tab
+    this.setAccount(account);
+    for (const e of got.events) this.show(e, true);
+    this.next = got.next;
+    this.state(got.running, got.cost, got.requests);
+    $('#ai-log').scrollTop = $('#ai-log').scrollHeight;
+    if (got.running) this.follow();
+  },
+
+  /** A call about the assistant that is on the screen. */
+  api(name, args) {
+    return api(name, {who: this.who, ...args});
   },
 
   resized() {
@@ -34,35 +70,38 @@ const Ai = {
   },
 
   build() {
-    const text = el('textarea', {id: 'ai-text', rows: 3, placeholder: 'Ask about your code, or ask for a change', 'aria-label': 'Message to Claude',
+    const text = el('textarea', {id: 'ai-text', rows: 3, placeholder: 'Ask about your code, or ask for a change', 
       onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); guard(() => this.send()); } }});
     const tab = (id, name) => el('button', {role: 'tab', id: 'ai-tab-' + id, 'aria-controls': 'ai-' + id, onclick: () => guard(() => this.open(id))}, name);
     $('#ai').replaceChildren(
       el('h2', {}, 'AI'),
-      el('div', {className: 'pane-tools', role: 'tablist'}, tab('code', 'Claude Code'), tab('chat', 'API chat')),
+      el('div', {className: 'pane-tools', role: 'tablist'}, tab('code', 'Claude Code'), tab('chat', 'Claude chat'), tab('gemini', 'Gemini')),
       el('div', {id: 'ai-code', role: 'tabpanel', 'aria-labelledby': 'ai-tab-code'}, Term.build()),
       el('div', {id: 'ai-chat', role: 'tabpanel', 'aria-labelledby': 'ai-tab-chat', hidden: true},
       el('div', {id: 'ai-log', className: 'has-scrollbar', role: 'log'}),
       el('div', {id: 'ai-setup', hidden: true},
-        el('p', {}, 'A chat with Claude that can explain your code, find mistakes and propose changes, which you accept or decline.'),
-        el('p', {}, 'It needs a Claude Console account: an API key that Anthropic bills for what you use. For a Claude plan such as Pro, use the Claude Code tab.'),
-        el('button', {id: 'ai-connect', className: 'default', onclick: () => guard(() => this.connect())}, 'Connect with an API key…')),
+        el('div', {id: 'ai-about'}),
+        el('button', {id: 'ai-connect', className: 'default', onclick: () => guard(() => this.connect())})),
       el('div', {id: 'ai-form'}, text,
         el('div', {className: 'row'}, el('span', {id: 'ai-cost'}),
+          el('select', {id: 'ai-model', 'aria-label': 'Gemini model', title: 'Each model has its own limits', onchange: (e) => guard(() => api('gemini_model', {model: e.target.value}))}),
           el('button', {onclick: () => guard(() => this.connect())}, 'Account…'),
           el('button', {onclick: () => guard(() => this.fresh())}, 'New chat'),
-          el('button', {id: 'ai-send', className: 'default', onclick: () => guard(() => (this.busy ? api('ai_stop') : this.send()))}, 'Send')))));
+          el('button', {id: 'ai-send', className: 'default', onclick: () => guard(() => (this.busy ? this.api('ai_stop') : this.send()))}, 'Send')))));
     this.reset();
   },
 
-  setAccount(account) {
+  setAccount({account, model, models}) {
     this.account = account;
+    $('#ai-model').hidden = !models;
+    if (models) $('#ai-model').replaceChildren(...Object.entries(models).map(([id, name]) => el('option', {value: id, selected: id === model}, name)));
     $('#ai-setup').hidden = !!account;
     $('#ai-log').hidden = !account;
     $('#ai-form').hidden = !account;
   },
 
   async connect() {
+    if (this.who === 'gemini') return this.connectGoogle();
     const key = el('input', {type: 'password', autocomplete: 'off', spellcheck: false, placeholder: 'sk-ant-…', id: 'ai-key'});
     const error = el('p', {className: 'bad', hidden: true, role: 'alert'});
     const attempt = (args) => async () => {
@@ -83,7 +122,37 @@ const Ai = {
       el('p', {}, el('b', {}, 'With a sign-in: '), 'if you have Anthropic’s ant program, run ', el('code', {}, 'ant auth login'), ' in a terminal, then choose “Use my sign-in”.'),
       el('p', {className: 'hint'}, 'Your questions and the project files Claude reads are sent to Anthropic. Usage is billed to the Console account; a Claude Pro plan does not cover it. For your Pro plan, use the Claude Code tab instead.'),
       error), [...buttons, ['Cancel', null]], 560);
-    if (got) this.setAccount(got.account);
+    if (got) this.setAccount(got);
+  },
+
+  async connectGoogle() {
+    const key = el('input', {type: 'password', autocomplete: 'off', spellcheck: false, id: 'ai-key'});
+    const error = el('p', {className: 'bad', hidden: true, role: 'alert'});
+    const buttons = [['Connect', async () => {
+      error.hidden = true;
+      try {
+        return await api('ai_connect', {who: 'gemini', key: key.value});
+      } catch (e) {
+        error.hidden = false;
+        error.textContent = e.message;
+      }
+    }]];
+    if (this.account) buttons.push(['Disconnect', () => api('ai_disconnect', {who: 'gemini'})]);
+    const open = el('button', {type: 'button', id: 'ai-google', onclick: () => guard(async () => {
+      const got = await api('gemini_keys');
+      if (!got.opened) await say('Google AI Studio', `Open this address in your browser: ${got.url}`);
+      key.focus();
+    })}, 'Sign in with Google in my browser…');
+    const got = await dialog('Google account', el('div', {},
+      this.account ? el('p', {}, 'Connected.') : null,
+      el('p', {}, el('b', {}, '1. '), 'Sign in with Google and create a key there (“Create API key”). It is made for your own account.'),
+      el('p', {}, open),
+      el('p', {}, el('b', {}, '2. '), 'Copy the key and paste it here. You only do this once.'),
+      el('div', {className: 'form'}, el('label', {htmlFor: 'ai-key'}, 'Key'), key),
+      el('p', {className: 'hint'}, 'The key is stored in the .ftcblocks folder in your home folder, not in your project. Google decides which models are free and how much you can use them. If billing is on for your key, Google charges for use.'),
+      el('p', {className: 'hint'}, 'Your questions and the project files Gemini reads are sent to Google, which may use them to improve its products when you use it for free.'),
+      error), [...buttons, ['Cancel', null]], 560);
+    if (got) this.setAccount(got);
   },
 
   /** Empties the pane for a new conversation. */
@@ -96,19 +165,14 @@ const Ai = {
   },
 
   async fresh() {
-    await api('ai_new');
+    await this.api('ai_new');
     this.reset();
   },
 
   /** After the page was reloaded: show the conversation that is still going on. */
   async resume() {
-    if (await Term.resume()) await this.open('code');
-    const got = await api('ai_poll');
-    if (!got.next) return;
-    await this.open('chat');
-    for (const e of got.events) this.show(e, true);
-    this.next = got.next;
-    this.follow();
+    await Term.resume();
+    for (const [tab, {who}] of Object.entries(CHATS)) if ((await api('ai_poll', {who})).next) return this.open(tab);
   },
 
   async send() {
@@ -116,7 +180,7 @@ const Ai = {
     const box = $('#ai-text'), text = box.value;
     if (this.busy || !text.trim()) return;
     await settle();
-    await api('ai_send', {text, path: S_.path, selection: cm.getSelection()});
+    await this.api('ai_send', {text, path: S_.path, selection: cm.getSelection()});
     box.value = '';
     this.follow();
   },
@@ -125,10 +189,10 @@ const Ai = {
     const run = ++this.run;
     try {
       for (let on = true; on;) {
-        const got = await api('ai_poll', {after: this.next});
+        const got = await this.api('ai_poll', {after: this.next});
         if (run !== this.run) return;
         this.next = got.next;
-        this.state(got.running, got.cost);
+        this.state(got.running, got.cost, got.requests);
         const log = $('#ai-log'), low = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
         for (const e of got.events) this.show(e);
         if (low || got.events.some((e) => e.kind === 'user')) log.scrollTop = log.scrollHeight;
@@ -141,10 +205,11 @@ const Ai = {
     }
   },
 
-  state(busy, cost) {
+  state(busy, cost, requests) {
     this.busy = busy;
     $('#ai-send').textContent = busy ? 'Stop' : 'Send';
     if (cost !== undefined) $('#ai-cost').textContent = cost ? `This chat: about $${cost < .01 ? cost.toFixed(3) : cost.toFixed(2)}` : '';
+    if (requests) $('#ai-cost').textContent = `This chat: ${requests} request${requests === 1 ? '' : 's'}`;
     if (!busy) $('#ai-working')?.remove();
   },
 
@@ -175,10 +240,10 @@ const Ai = {
   /** A proposed change, with its differences and the buttons to decide. */
   card(e) {
     const name = e.path.split('/').pop();
-    const answer = (accept, everything) => guard(async () => {
-      if (accept) await settle();   // so that Claude's change lands on top of the latest edits
+    const who = this.who, answer = (accept, everything) => guard(async () => {
+      if (accept) await settle();   // so that the change lands on top of the latest edits
       foot.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-      await api('ai_answer', {change: e.change, accept, everything});
+      await api('ai_answer', {who, change: e.change, accept, everything});
     });
     const foot = el('div', {className: 'row foot'}, e.waiting ? [
       el('button', {className: 'default', onclick: () => answer(true, false)}, 'Accept'),
@@ -191,9 +256,9 @@ const Ai = {
 
   /** What became of a proposed change. */
   async settled(e, old) {
-    const {foot} = this.cards[e.change];
+    const {foot} = this.cards[e.change], who = this.who;
     if (e.kind === 'saved') {
-      const undo = el('button', {onclick: () => guard(async () => { await settle(); await api('ai_undo', {change: e.change}); this.follow(); })}, 'Undo');
+      const undo = el('button', {onclick: () => guard(async () => { await settle(); await api('ai_undo', {who, change: e.change}); this.follow(); })}, 'Undo');
       foot.replaceChildren(el('span', {className: 'ok'}, '✓ Saved'), undo);
     } else foot.replaceChildren(el('span', {}, {undone: 'Undone', declined: 'Declined', failed: e.text}[e.kind]));
     if (old) return;   // shown again after a page reload

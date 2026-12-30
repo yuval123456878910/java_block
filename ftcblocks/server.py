@@ -7,10 +7,11 @@ import secrets
 import sys
 import threading
 import traceback
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ai, combine, config, convert, refactor, specs, terminal
+from . import ai, combine, config, convert, gemini, refactor, specs, terminal
 from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, scan_configs, write_atomic
 
 WEB = Path(__file__).parent / "web"
@@ -27,7 +28,7 @@ class App:
     def __init__(self):
         self.project = None
         self.registry = convert.Registry()
-        self.chat = self.term = None
+        self.chats, self.term = {}, None   # chats: by the name of the assistant, claude or gemini
         self.pick_folder = None   # set by the native window
         self.lock = threading.RLock()
 
@@ -98,7 +99,8 @@ class App:
 
     def api_open(self, path):
         self.project = Project(path)
-        self.api_ai_new()
+        for who in list(self.chats):
+            self.api_ai_new(who)
         self.api_term_close()
         self._recent(str(self.project.root))
         self._reload_blocks()
@@ -283,47 +285,58 @@ class App:
         self.term = None
         return {}
 
-    def _chat(self):
+    def _chat(self, who):
         self._need()
-        if not self.chat:
-            self.chat = ai.Assistant(self.project, self.lock)
-        return self.chat
+        if who not in self.chats:
+            self.chats[who] = dict(claude=ai.Assistant, gemini=gemini.Gemini)[who](self.project, self.lock)
+        return self.chats[who]
 
-    def api_ai_new(self):
-        if self.chat:
-            self.chat.stop()
-        self.chat = None
+    def api_ai_new(self, who="claude"):
+        chat = self.chats.pop(who, None)
+        if chat:
+            chat.stop()
         return {}
 
-    def api_ai_account(self):
-        return dict(account=ai.account())
+    def api_ai_account(self, who="claude"):
+        return gemini.account() if who == "gemini" else dict(account=ai.account())
 
-    def api_ai_connect(self, key=None, signin=False):
-        ai.connect(key, signin)
-        return self.api_ai_account()
+    def api_ai_connect(self, key=None, signin=False, who="claude"):
+        if who == "gemini":
+            gemini.connect(key)
+        else:
+            ai.connect(key, signin)
+        return self.api_ai_account(who)
 
-    def api_ai_disconnect(self):
-        ai.disconnect()
-        return self.api_ai_account()
+    def api_ai_disconnect(self, who="claude"):
+        (gemini if who == "gemini" else ai).disconnect()
+        return self.api_ai_account(who)
 
-    def api_ai_send(self, text, path=None, selection=""):
-        self._chat().send(text, path, selection)
+    def api_gemini_model(self, model):
+        gemini.choose(model)
+        return gemini.account()
+
+    def api_gemini_keys(self):
+        """Google signs people in only in a real browser."""
+        return dict(url=gemini.KEYS, opened=webbrowser.open(gemini.KEYS))
+
+    def api_ai_send(self, text, path=None, selection="", who="claude"):
+        self._chat(who).send(text, path, selection)
         return {}
 
-    def api_ai_poll(self, after=0):
-        chat = self.chat
+    def api_ai_poll(self, after=0, who="claude"):
+        chat = self.chats.get(who)
         return chat.poll(after) if chat else dict(events=[], next=0, running=False, cost=0)
 
-    def api_ai_stop(self):
-        self._chat().stop()
+    def api_ai_stop(self, who="claude"):
+        self._chat(who).stop()
         return {}
 
-    def api_ai_answer(self, change, accept, everything=False):
-        self._chat().answer(change, accept, everything)
+    def api_ai_answer(self, change, accept, everything=False, who="claude"):
+        self._chat(who).answer(change, accept, everything)
         return {}
 
-    def api_ai_undo(self, change):
-        self._chat().undo(change)
+    def api_ai_undo(self, change, who="claude"):
+        self._chat(who).undo(change)
         return {}
 
     # ---- robot configuration

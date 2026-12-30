@@ -241,6 +241,8 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 #ai-setup { padding: 12px; overflow: auto; }
 #ai-form { padding: 8px; border-top: 1px solid var(--line-soft); background: var(--panel); }
 #ai-form textarea { width: 100%; font: inherit; resize: vertical; margin-bottom: 6px; }
+#ai-model { flex: 0 1 auto; min-width: 0; }
+#ai-form .row { flex-wrap: wrap; }
 #ai-cost { flex: 1; align-self: center; color: var(--dim); }
 
 /* edges that can be dragged */
