@@ -272,3 +272,4 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .rules .row > input { flex: 0 0 90px; min-width: 0; }
 .rules .row > select { flex: 1; min-width: 0; }
 #st-rules { cursor: pointer; }
+.blocklyHighlightedConnectionPath.landing { stroke-width: 6px; stroke-linecap: round; }

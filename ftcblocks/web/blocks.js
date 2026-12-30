@@ -433,3 +433,29 @@ function patchStack(space, first, was, is) {
   for (const s of midWas) space.getBlockById(s.id).dispose(true);
   if (midIs.length) above.connect(Blockly.serialization.blocks.append(nest(midIs), space).previousConnection);
 }
+
+// ---------------------------------------------------------------- holding a block over others
+
+/** Blockly opens a gap where the held block would land, so the blocks around it grow and shrink all the time. Here that place only lights up. */
+{
+  const preview = Blockly.registry.getClass(Blockly.registry.Type.CONNECTION_PREVIEWER, 'default').prototype;
+  const hide = preview.hidePreview;
+  preview.hidePreview = function () {
+    this.shorten?.();
+    hide.call(this);
+  };
+  preview.previewConnection = function (held, place) {
+    if (this.staticConn === place && this.draggedConn === held) return;
+    this.hidePreview();
+    place.highlight();
+    const mark = place.findHighlightSvg(), commands = [Blockly.ConnectionType.NEXT_STATEMENT, Blockly.ConnectionType.PREVIOUS_STATEMENT];
+    if (mark && commands.includes(place.type)) {   // between commands: a line, not only the notch
+      const notch = mark.getAttribute('d');
+      mark.setAttribute('d', notch + ' h 150');
+      mark.classList.add('landing');
+      this.shorten = () => { mark.setAttribute('d', notch); mark.classList.remove('landing'); this.shorten = null; };
+    }
+    this.draggedConn = held;
+    this.staticConn = place;
+  };
+}
