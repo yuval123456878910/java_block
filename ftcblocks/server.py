@@ -35,7 +35,7 @@ class App:
 
     @property
     def settings(self):
-        """What the user chose: dark, stay (the block menu stays open when zooming), theme, sizes. Anything unknown in the file is left out."""
+        """What the user chose: dark, stay (the block menu stays open), theme, sizes. Anything unknown in the file is left out."""
         try:
             got = json.loads((HOME / "settings.json").read_text("utf-8"))
         except (OSError, ValueError):

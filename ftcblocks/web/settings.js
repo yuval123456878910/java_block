@@ -81,25 +81,42 @@ const Sizes = {
   },
 };
 
-/** Blockly closes the block menu whenever the zoom changes. With the setting on, it stays open. */
+/** Blockly closes the block menu at every click, drag or zoom. With the setting on, only its own category, Escape or another tab closes it. */
 const BlockMenu = {
   stay: false,
+
+  set(stay) {
+    this.stay = stay;
+    ws.getFlyout().setAutoClose(!stay);
+    ws.getFlyout().reflow();
+    Blockly.svgResize(ws);
+  },
+
   setUp() {
-    const setScale = ws.setScale, hideChaff = ws.hideChaff, toolbox = ws.getToolbox(), autoHide = toolbox.autoHide;
-    let zooming = false;
-    ws.setScale = function (scale) {
-      const before = zooming;
-      zooming = true;
-      try { setScale.call(this, scale); } finally { zooming = before; }
+    // The open menu lies over the code, as always, and does not push it aside. It leaves at least half of the room for the code.
+    const metrics = ws.getMetricsManager(), measure = metrics.getFlyoutMetrics;
+    metrics.getFlyoutMetrics = function (own) { return {...measure.call(this, own), ...(BlockMenu.stay && {width: 0, height: 0})}; };
+    let width = 0;
+    Object.defineProperty(ws.getFlyout(), 'width_', {
+      get: () => (BlockMenu.stay ? Math.min(width, Math.max(160, ($('#blockly').clientWidth - ws.getToolbox().getWidth()) / 2)) : width),
+      set: (v) => { width = v; },
+    });
+    // Without auto-close Blockly ignores a click on a block of the menu; it should still add the block to the code.
+    const click = Blockly.Gesture.prototype.doBlockClick, toolbox = ws.getToolbox(), autoHide = toolbox.autoHide;
+    toolbox.autoHide = function (keep) { autoHide.call(this, keep || BlockMenu.stay); };
+    Blockly.Gesture.prototype.doBlockClick = function () {
+      const menu = ws.getFlyout();
+      if (!BlockMenu.stay || this.flyout !== menu) return click.call(this);
+      menu.autoClose = true;
+      menu.hide = () => {};
+      const before = new Set(ws.getTopBlocks(false));
+      try { click.call(this); } finally { delete menu.hide; menu.autoClose = false; }
+      const added = ws.getTopBlocks(false).find((b) => !before.has(b));   // it lies under the menu now
+      if (added) added.moveBy((ws.getToolbox().getWidth() + menu.getWidth() + 24 - ws.getOriginOffsetInPixels().x) / ws.scale - added.getRelativeToSurfaceXY().x, 0);
     };
-    ws.hideChaff = function (keep) { hideChaff.call(this, keep || (zooming && BlockMenu.stay)); };
-    // The + and - buttons also take the focus from the menu, which closes it too.
-    toolbox.autoHide = function (keep) { autoHide.call(this, keep || (zooming && BlockMenu.stay)); };
-    $('#blockly').addEventListener('pointerdown', (e) => {
-      if (!e.target.closest('.blocklyZoom')) return;
-      zooming = true;
-      setTimeout(() => { zooming = false; });
-    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.stay && !$('.shade') && $('#blockly').contains(e.target)) toolbox.clearSelection();
+    });
   },
 };
 
@@ -131,7 +148,7 @@ async function settingsDialog() {
     el('button', {type: 'button', 'aria-pressed': String(id === root.dataset.theme), onclick: () => guard(() => useTheme(id))}, el('i', {style: 'background:' + t.look}), t.name)));
   const dark = el('input', {type: 'checkbox', id: 'set-dark', checked: root.classList.contains('dark'), disabled: !!theme().dark, onchange: () => run('dark')});
   const stay = el('input', {type: 'checkbox', id: 'set-stay', checked: BlockMenu.stay, onchange: () => guard(async () => {
-    BlockMenu.stay = stay.checked;
+    BlockMenu.set(stay.checked);
     await api('settings', {stay: stay.checked});
   })});
   const sliders = {}, rows = Object.entries(SIZES).map(([k, [label, min, max, step, , unit]]) => {
@@ -145,7 +162,7 @@ async function settingsDialog() {
   await dialog('Themes and sizes', el('div', {}, el('h2', {}, 'Theme'), looks,
     el('div', {}, dark, el('label', {htmlFor: 'set-dark'}, theme().dark ? 'Dark mode (this theme is always dark)' : 'Dark mode')),
     el('h2', {style: 'margin-top:14px'}, 'Sizes'), el('div', {className: 'sizes'}, rows.flat()),
-    el('div', {}, stay, el('label', {htmlFor: 'set-stay'}, 'Keep the block menu open when I zoom')),
+    el('div', {}, stay, el('label', {htmlFor: 'set-stay'}, 'Keep the block menu open when I click, drag or zoom')),
     el('p', {className: 'hint'}, 'You can also drag the edges between the panes, and the bottom right corner of a window like this one.'),
     el('button', {type: 'button', onclick: () => {
       Sizes.set(Object.fromEntries(Object.entries(SIZES).map(([k, s]) => [k, s[4]])));

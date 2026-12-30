@@ -871,7 +871,7 @@ guard(async () => {
   setUp();
   S_.info = await api('start');
   Sizes.set(S_.info.sizes, false);
-  BlockMenu.stay = S_.info.stay;
+  BlockMenu.set(S_.info.stay);
   useProject(S_.info);
   drawWelcome();
   if (S_.project) $('#st-file').textContent = S_.project.root;
