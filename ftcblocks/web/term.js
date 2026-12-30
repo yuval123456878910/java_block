@@ -1,15 +1,26 @@
 'use strict';
-// The Claude Code tab: a terminal that runs the user's own claude program in the project folder.
+// The Claude Code, Codex and Antigravity tabs: terminals that run the user's own programs in the project folder.
 
-const Term = {
-  x: null, fit: null, running: false, next: 0, run: 0, typed: '', sending: false, size: '',
+/** which: the server's name for the program; tab: of the AI pane; about: what its first page says. */
+const makeTerminal = (which, tab, name, about) => ({
+  which, tab, name, installing: false, x: null, fit: null, running: false, next: 0, run: 0, typed: '', sending: false, size: '',
 
   build() {
-    this.intro = el('div', {id: 'term-intro'},
-      el('p', {}, 'Runs the Claude Code on this computer, in this project and with your own login, such as your Claude Pro plan. Files it changes show up in the blocks.'),
-      el('button', {className: 'default', id: 'term-start', onclick: () => guard(() => this.start())}, 'Start Claude Code'));
-    this.box = el('div', {id: 'term', hidden: true});
+    this.button = el('button', {className: 'default', onclick: () => guard(() => this.start())}, 'Start ' + name);
+    this.command = el('code', {});
+    this.get = el('div', {hidden: true}, el('p', {}, `${name} is not installed on this computer. The button runs the official installer here:`),
+      el('p', {}, this.command), el('button', {className: 'default', onclick: () => guard(() => this.start(true))}, 'Install ' + name));
+    this.intro = el('div', {className: 'term-intro'}, el('p', {}, about), this.button, this.get);
+    this.box = el('div', {className: 'term', hidden: true});
     return [this.intro, this.box];
+  },
+
+  /** Offers to install the program if it is missing. */
+  async look() {
+    const {found, installer} = await api('term_info', {which});
+    this.command.textContent = installer;
+    this.get.hidden = found || !installer;
+    this.button.hidden = !this.get.hidden;
   },
 
   /** The terminal can only be made once it has a place on the screen. */
@@ -43,7 +54,7 @@ const Term = {
     const size = `${this.x.rows}x${this.x.cols}`;
     if (!this.running || size === this.size) return;
     this.size = size;
-    api('term_resize', {rows: this.x.rows, cols: this.x.cols}).catch((e) => status(e.message, true));
+    api('term_resize', {which, rows: this.x.rows, cols: this.x.cols}).catch((e) => status(e.message, true));
   },
 
   /** Keys go out in order; what is typed while a request is under way goes with the next one. */
@@ -56,7 +67,7 @@ const Term = {
       while (this.typed) {
         const now = this.typed;
         this.typed = '';
-        await api('term_write', {text: now});
+        await api('term_write', {which, text: now});
       }
     } catch (e) {
       status(e.message, true);
@@ -64,34 +75,38 @@ const Term = {
     this.sending = false;
   },
 
-  focus() {
-    if (this.running) { this.resize(); this.x.focus(); } else $('#term-start').focus();
+  async focus() {
+    if (this.running) { this.resize(); this.x.focus(); return; }
+    await this.look();
+    (this.button.hidden ? this.get.lastChild : this.button).focus();
   },
 
-  async start() {
-    needProject();
+  async start(install = false) {
+    if (!install) needProject();
     await settle();
     this.show();
     this.fit.fit();
     this.x.reset();
     try {
-      await api('term_open', {rows: this.x.rows, cols: this.x.cols});
+      await api('term_open', {which, install, rows: this.x.rows, cols: this.x.cols});
     } catch (e) {
       this.reset();
       throw e;
     }
     this.size = `${this.x.rows}x${this.x.cols}`;
     this.next = 0;
+    this.installing = install;
     this.running = true;
     this.x.focus();
     this.follow();
   },
 
-  /** After a page reload: goes on with a claude that is still running. */
+  /** After a page reload: goes on with a program that is still running. */
   async resume() {
-    const got = await api('term_poll');
+    const got = await api('term_poll', {which});
     if (!got.running) return false;
-    await Ai.open('code');
+    this.installing = got.installing;
+    await Ai.open(tab);
     this.show();
     this.running = true;
     this.fit.fit();
@@ -106,7 +121,7 @@ const Term = {
     const run = ++this.run;
     try {
       while (true) {
-        const got = await api('term_poll', {after: this.next});
+        const got = await api('term_poll', {which, after: this.next});
         if (run !== this.run) return;
         this.next = got.next;
         if (got.data) await new Promise((done) => this.x.write(bytes(got.data), done));   // at the speed it can draw
@@ -118,22 +133,36 @@ const Term = {
     }
     this.running = false;
     // What it said last stays readable, for example why it could not start.
-    this.x.write('\x1b[?1049l\x1b[?25l\r\n\x1b[90m[Claude Code has ended]\x1b[0m\r\n');
+    const full = this.x.buffer.active.type === 'alternate';   // leaving a full screen that is not there would write over the last lines
+    this.x.write(`${full ? '\x1b[?1049l' : ''}\x1b[?25l\r\n\x1b[90m[${this.installing ? 'The installer' : name} has ended]\x1b[0m\r\n`);
     this.intro.hidden = false;
-    $('#term-start').textContent = 'Start Claude Code again';
-    lookForFiles().catch((e) => status(e.message, true));
+    this.button.textContent = `Start ${name}${this.installing ? '' : ' again'}`;
+    this.look().catch((e) => status(e.message, true));
+    if (!this.installing) lookForFiles().catch((e) => status(e.message, true));
   },
 
   /** Back to the start button, for example because another project was opened. */
   reset() {
+    if (this.running && this.installing) return;
     this.run++;
     this.running = false;
     this.next = 0;
     if (!this.intro) return;
     this.intro.hidden = false;
     this.box.hidden = true;
-    $('#term-start').textContent = 'Start Claude Code';
+    this.button.textContent = 'Start ' + name;
   },
-};
+});
+
+const Terms = [
+  makeTerminal('claude', 'code', 'Claude Code',
+    'Runs the Claude Code on this computer, in this project and with your own login, such as your Claude Pro plan. Files it changes show up in the blocks.'),
+  makeTerminal('codex', 'codex', 'Codex',
+    'Runs OpenAI’s Codex in this project. The first time, choose “Sign in with ChatGPT” to use your ChatGPT account. Files it changes show up in the blocks.'),
+  makeTerminal('agy', 'agy', 'Antigravity',
+    'Runs Google’s Antigravity (agy), which has Gemini, in this project. The first time, sign in with your Google account in the browser. Files it changes show up in the blocks.'),
+];
+/** The terminal that an element of the page belongs to. */
+const terminalAt = (e) => Terms.find((t) => t.box?.contains(e));
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));

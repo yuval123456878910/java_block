@@ -357,7 +357,7 @@ async function loadFile(path, keepView) {
 /** Notices when Android Studio or git changes the open file. */
 async function watch() {
   await lookAtDisk();
-  if (Term.running && ++S_.ticks % 3 === 0) await lookForFiles().catch((e) => status(e.message, true));
+  if (Terms.some((t) => t.running) && ++S_.ticks % 3 === 0) await lookForFiles().catch((e) => status(e.message, true));
   setTimeout(watch, 1500);
 }
 
@@ -505,7 +505,7 @@ async function openProject(path) {
   Env.hardware = [];
   useProject(got);
   Ai.reset();
-  Term.reset();
+  Terms.forEach((t) => t.reset());
   document.title = got.project.name + ' - FTC Blocks';
   $('#st-file').textContent = got.project.root;
   drawWelcome();
@@ -723,6 +723,8 @@ const COMMANDS = {
   combine: combineOpModes,
   assistant: () => Ai.toggle(),
   claudeCode: () => Ai.open('code'),
+  codex: () => Ai.open('codex'),
+  agy: () => Ai.open('agy'),
   gemini: () => Ai.open('gemini'),
   collapseClasses: () => {   // classes inside another class; a file's only class stays open
     ws.getAllBlocks(false).filter((b) => b.type === 'java_class' && b.getSurroundParent()?.type === 'java_class').forEach((b) => b.setCollapsed(true));
@@ -846,12 +848,12 @@ function setUp() {
   $('#paused-go').onclick = () => { layout(''); cm.setCursor(S_.errors[0].line - 1, 0); cm.scrollIntoView(null, 100); cm.focus(); };
   setUpMenus();
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'F2' && !$('.shade') && !e.target.closest('#term') && (cm.hasFocus() || !e.target.matches('input, textarea'))) {
+    if (e.key === 'F2' && !$('.shade') && !e.target.closest('.term') && (cm.hasFocus() || !e.target.matches('input, textarea'))) {
       e.preventDefault();
       if (cm.hasFocus()) guard(() => renameAt(cm.getCursor())); else run('rename');
       return;
     }
-    if (!(e.ctrlKey || e.metaKey) || $('.shade') || e.target.closest('#term')) return;
+    if (!(e.ctrlKey || e.metaKey) || $('.shade') || e.target.closest('.term')) return;
     const step = {z: e.shiftKey ? 'redo' : 'undo', y: 'redo'}[e.key.toLowerCase()];
     if (step && !$('#view-config').hidden && !e.target.closest('#ai')) { e.preventDefault(); return Cfg[step](); }
     const key = {',': 'settings', s: 'save', o: 'open', f: 'find', i: 'assistant'}[e.key.toLowerCase()];

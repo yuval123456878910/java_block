@@ -1,4 +1,4 @@
-"""Runs the user's own Claude Code in a terminal inside the window.
+"""Runs the user's own Claude Code, Codex or Antigravity in a terminal inside the window.
 
 The program runs as installed, with the user's own login.  This app only passes on the keys that are
 typed and the text that comes back.
@@ -20,25 +20,44 @@ from .project import ProjectError
 KEEP = 1_000_000   # bytes of output kept, to draw the screen again after the page was reloaded
 
 
-def find_claude():
-    """The claude program; its installer's folder may not be on the PATH yet."""
-    home = Path.home() / ".local/bin"
-    return shutil.which("claude") or next((str(p) for p in (home / "claude.exe", home / "claude") if p.is_file()), None)
+# command: what to run; folder: where its installer puts it on Windows, below LOCALAPPDATA (elsewhere it is ~/.local/bin);
+# windows, unix: the maker's official installer, or None if this app does not offer to install it.
+PROGRAMS = {
+    "claude": dict(name="Claude Code", command="claude", site="claude.com/claude-code", folder=None, windows=None, unix=None),
+    "codex": dict(name="Codex", command="codex", site="github.com/openai/codex", folder="Programs/OpenAI/Codex/bin",
+                  windows="irm https://chatgpt.com/codex/install.ps1 | iex", unix="curl -fsSL https://chatgpt.com/codex/install.sh | sh"),
+    "agy": dict(name="Antigravity", command="agy", site="antigravity.google/download", folder="agy/bin",
+                windows="irm https://antigravity.google/cli/install.ps1 | iex", unix="curl -fsSL https://antigravity.google/cli/install.sh | bash"),
+}
 
 
-def windows_command(program):
+def find(which):
+    """The program; its installer's folder may not be on the PATH yet."""
+    p = PROGRAMS[which]
+    folders = [Path.home() / ".local/bin"]
+    if p["folder"] and os.environ.get("LOCALAPPDATA"):
+        folders.append(Path(os.environ["LOCALAPPDATA"]) / p["folder"])
+    return shutil.which(p["command"]) or next((str(f / n) for f in folders for n in (p["command"] + ".exe", p["command"]) if (f / n).is_file()), None)
+
+
+def installer(which):
+    """The text of the command that installs a program on this computer."""
+    return PROGRAMS[which]["windows" if os.name == "nt" else "unix"]
+
+
+def windows_command(program, *args):
     """(program, rest of the command line). Installed with npm, claude is a script that cmd has to run."""
     if program.lower().endswith((".cmd", ".bat")):
         return os.environ.get("COMSPEC", r"C:\Windows\System32\cmd.exe"), f' /d /s /c ""{program}""'
-    return program, None
+    return program, " " + subprocess.list2cmdline(args) if args else None
 
 
 class WindowsPty:
-    def __init__(self, program, folder, env, rows, cols):
+    def __init__(self, command, folder, env, rows, cols):
         from winpty import PTY
 
         self.pty = PTY(cols, rows)
-        app, rest = windows_command(program)
+        app, rest = windows_command(*command)
         self.pty.spawn(app, cmdline=rest, cwd=str(folder), env="\0".join(f"{k}={v}" for k, v in env.items()) + "\0")
 
     def read(self):
@@ -72,11 +91,11 @@ class UnixPty:
     # Makes the terminal the new program's own, so that Ctrl+C and resizing reach it.
     START = "import fcntl, os, sys, termios; fcntl.ioctl(0, termios.TIOCSCTTY, 0); os.execv(sys.argv[1], sys.argv[1:])"
 
-    def __init__(self, program, folder, env, rows, cols):
+    def __init__(self, command, folder, env, rows, cols):
         self.fd, child = os.openpty()
         self.resize(rows, cols)
         try:
-            self.process = subprocess.Popen([sys.executable, "-c", self.START, program], stdin=child, stdout=child, stderr=child,
+            self.process = subprocess.Popen([sys.executable, "-c", self.START, *command], stdin=child, stdout=child, stderr=child,
                                             cwd=folder, env=env, start_new_session=True)
         finally:
             os.close(child)
@@ -110,11 +129,12 @@ class UnixPty:
 
 
 class Terminal:
-    def __init__(self, program, folder, rows, cols):
+    def __init__(self, command, folder, rows, cols, installing=False):
+        self.installing = installing
         env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
         env.update(TERM="xterm-256color", COLORTERM="truecolor")
         try:
-            self.pty = (WindowsPty if os.name == "nt" else UnixPty)(program, folder, env, *self._size(rows, cols))
+            self.pty = (WindowsPty if os.name == "nt" else UnixPty)(command, folder, env, *self._size(rows, cols))
         except ImportError:
             raise ProjectError("The terminal part is not installed. Close FTC Blocks and start it again with run.bat.") from None
         self.out, self.start = bytearray(), 0   # start: number of the first byte still kept
@@ -147,7 +167,7 @@ class Terminal:
                 self.news.wait(wait)
             end = self.start + len(self.out)
             data = bytes(self.out[max(0, after - self.start):])
-            return dict(data=base64.b64encode(data).decode(), next=end, running=self.running)
+            return dict(data=base64.b64encode(data).decode(), next=end, running=self.running, installing=self.installing)
 
     def write(self, text):
         if self.running:
@@ -169,8 +189,20 @@ class Terminal:
                 pass
 
 
-def open_claude(folder, rows, cols):
-    program = find_claude()
+def start(which, folder, rows, cols):
+    program = find(which)
     if not program:
-        raise ProjectError("Claude Code was not found on this computer. Install it from claude.com/claude-code, then start FTC Blocks again.")
-    return Terminal(program, folder, rows, cols)
+        raise ProjectError("{name} was not found on this computer. Install it from {site}, then try again.".format(**PROGRAMS[which]))
+    return Terminal([program], folder, rows, cols)
+
+
+def install(which, rows, cols):
+    text = installer(which)
+    if not text:
+        raise ProjectError("Install it from {site}.".format(**PROGRAMS[which]))
+    if os.name == "nt":
+        shell = shutil.which("powershell") or r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+        command = [shell, "-NoProfile", "-ExecutionPolicy", "ByPass", "-Command", text]
+    else:
+        command = ["/bin/sh", "-c", text]
+    return Terminal(command, Path.home(), rows, cols, installing=True)

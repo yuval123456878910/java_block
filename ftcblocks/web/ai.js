@@ -1,5 +1,5 @@
 'use strict';
-// The AI pane. One tab runs Claude Code (term.js); the others are chats with Claude and with Gemini through
+// The AI pane. Three tabs run programs in a terminal (term.js); the others are chats with Claude and with Gemini through
 // their APIs, which can look at the project and propose changes to it. Both chats use the same part of the page.
 
 const CHATS = {
@@ -20,7 +20,7 @@ const Ai = {
     this.resized();
   },
 
-  /** Shows the pane, on the given tab: 'code', 'chat' or 'gemini'. */
+  /** Shows the pane, on the given tab: 'code', 'codex', 'agy', 'chat' or 'gemini'. */
   async open(tab) {
     if (!$('#ai').childElementCount) this.build();
     $('#ai').hidden = $('#ai-split').hidden = false;
@@ -29,12 +29,13 @@ const Ai = {
       const [claude, gemini] = await Promise.all(['claude', 'gemini'].map((who) => api('ai_account', {who})));
       this.tab = claude.account ? 'chat' : gemini.account ? 'gemini' : 'code';
     }
-    for (const t of ['code', 'chat', 'gemini']) $(`#ai-tab-${t}`).setAttribute('aria-selected', String(t === this.tab));
-    $('#ai-code').hidden = this.tab !== 'code';
-    $('#ai-chat').hidden = this.tab === 'code';
-    if (this.tab !== 'code') await this.showChat(CHATS[this.tab]);
+    const term = Terms.find((t) => t.tab === this.tab);
+    for (const b of $('#ai').querySelectorAll('[role=tab]')) b.setAttribute('aria-selected', String(b.id === 'ai-tab-' + this.tab));
+    for (const t of Terms) $('#ai-' + t.tab).hidden = t !== term;
+    $('#ai-chat').hidden = !!term;
+    if (!term) await this.showChat(CHATS[this.tab]);
     this.resized();
-    if (this.tab === 'code') Term.focus();
+    if (term) await term.focus();
     else (this.account ? $('#ai-text') : $('#ai-connect')).focus();
   },
 
@@ -75,8 +76,8 @@ const Ai = {
     const tab = (id, name) => el('button', {role: 'tab', id: 'ai-tab-' + id, 'aria-controls': 'ai-' + id, onclick: () => guard(() => this.open(id))}, name);
     $('#ai').replaceChildren(
       el('h2', {}, 'AI'),
-      el('div', {className: 'pane-tools', role: 'tablist'}, tab('code', 'Claude Code'), tab('chat', 'Claude chat'), tab('gemini', 'Gemini')),
-      el('div', {id: 'ai-code', role: 'tabpanel', 'aria-labelledby': 'ai-tab-code'}, Term.build()),
+      el('div', {className: 'pane-tools', role: 'tablist'}, Terms.map((t) => tab(t.tab, t.name)), tab('chat', 'Claude chat'), tab('gemini', 'Gemini')),
+      ...Terms.map((t) => el('div', {id: 'ai-' + t.tab, className: 'ai-term', role: 'tabpanel', 'aria-labelledby': 'ai-tab-' + t.tab, hidden: true}, t.build())),
       el('div', {id: 'ai-chat', role: 'tabpanel', 'aria-labelledby': 'ai-tab-chat', hidden: true},
       el('div', {id: 'ai-log', className: 'has-scrollbar', role: 'log'}),
       el('div', {id: 'ai-setup', hidden: true},
@@ -171,7 +172,7 @@ const Ai = {
 
   /** After the page was reloaded: show the conversation that is still going on. */
   async resume() {
-    await Term.resume();
+    for (const t of [...Terms].reverse()) await t.resume();
     for (const [tab, {who}] of Object.entries(CHATS)) if ((await api('ai_poll', {who})).next) return this.open(tab);
   },
 

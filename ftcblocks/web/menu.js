@@ -122,11 +122,12 @@ function textMenu(e, box) {
 }
 
 function terminalMenu(e) {
+  const term = terminalAt(e.target);
   Menu.open(e, [
-    ['Copy', 'Ctrl+C', async () => { await toClipboard(Term.x.getSelection()); Term.x.clearSelection(); }, Term.x.hasSelection()],
-    ['Paste', 'Ctrl+V', async () => { Term.x.paste(await clipboardText()); Term.x.focus(); }, Term.running],
+    ['Copy', 'Ctrl+C', async () => { await toClipboard(term.x.getSelection()); term.x.clearSelection(); }, term.x.hasSelection()],
+    ['Paste', 'Ctrl+V', async () => { term.x.paste(await clipboardText()); term.x.focus(); }, term.running],
     null,
-    ['Select all', '', () => Term.x.selectAll()],
+    ['Select all', '', () => term.x.selectAll()],
   ]);
 }
 
@@ -134,7 +135,7 @@ function onContextMenu(e) {
   const t = e.target;
   if (t.closest('.popup')) return;
   if (t.closest('#java')) return javaMenu(e);
-  if (t.closest('#term')) return terminalMenu(e);
+  if (t.closest('.term')) return terminalMenu(e);
   const file = t.closest('#tree [data-path]');
   if (file) return fileMenu(e, file.dataset.path);
   if (t.matches('input:not([type=color], [type=checkbox]), textarea')) return textMenu(e, t);

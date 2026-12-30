@@ -59,10 +59,12 @@ browser instead. `--browser` does the same anywhere.
 
 ## AI assistant
 
-There are three ways to use an assistant:
+There are several ways to use an assistant:
 
 - **Claude Code**, for a Claude plan such as Pro or Max. If it is installed, the **Claude Code** tab of the AI pane
   runs it in your project folder, with your own login. Files it changes are reloaded here.
+- **Codex** (OpenAI, with your ChatGPT account) and **Antigravity** (`agy`, Google, with your Google account) run in the same way in
+  their own tabs. If one is missing, its **Install** button shows the maker's official install command and runs it in the pane.
 - **Gemini**, with your Google account and nothing to install. The **Gemini** tab opens Google AI Studio in your browser, where
   you sign in and create a key to paste once. (Android Studio's own sign-in is a private service of Google that other programs may not use.)
 - **The Claude chat tab**, for a Claude Console account.
@@ -96,7 +98,7 @@ which may use it to improve its products when the key is used for free. Nothing 
 | `ftcblocks/ai.py` | The assistant: talking to Claude, its tools, accepting and undoing changes |
 | `ftcblocks/gemini.py` | The same assistant with Google's Gemini |
 | `ftcblocks/refactor.py` | Renaming variables, methods and classes |
-| `ftcblocks/terminal.py` | The terminal that runs the user's own Claude Code |
+| `ftcblocks/terminal.py` | The terminal that runs the user's own Claude Code, Codex or Antigravity, and installs the last two |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |
 | `ftcblocks/project.py`, `server.py` | Files, and the local server behind the window |
 | `ftcblocks/web/` | The window: Blockly, CodeMirror, xterm.js and the themes (`themes/`), all bundled |

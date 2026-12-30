@@ -28,7 +28,7 @@ class App:
     def __init__(self):
         self.project = None
         self.registry = convert.Registry()
-        self.chats, self.term = {}, None   # chats: by the name of the assistant, claude or gemini
+        self.chats, self.terms = {}, {}   # by the name of the assistant: claude or gemini; claude, codex or agy
         self.pick_folder = None   # set by the native window
         self.lock = threading.RLock()
 
@@ -258,31 +258,38 @@ class App:
 
     # ---- the assistant
 
-    def api_term_open(self, rows, cols):
-        """Starts Claude Code, unless it is running already."""
-        if not (self.term and self.term.running):
-            self.term = terminal.open_claude(self._need().root, rows, cols)
+    def api_term_info(self, which):
+        return dict(found=bool(terminal.find(which)), installer=terminal.installer(which))
+
+    def api_term_open(self, which, rows, cols, install=False):
+        """Starts a program of terminal.PROGRAMS, or its installer, unless one is running already."""
+        term = self.terms.get(which)
+        if not (term and term.running):
+            self.terms[which] = terminal.install(which, rows, cols) if install else terminal.start(which, self._need().root, rows, cols)
         return {}
 
-    def api_term_poll(self, after=0):
-        term = self.term
-        return term.poll(after) if term else dict(data="", next=0, running=False)
+    def api_term_poll(self, which, after=0):
+        term = self.terms.get(which)
+        return term.poll(after) if term else dict(data="", next=0, running=False, installing=False)
 
-    def api_term_write(self, text):
-        term = self.term
+    def api_term_write(self, which, text):
+        term = self.terms.get(which)
         if term:
             term.write(text)
         return {}
 
-    def api_term_resize(self, rows, cols):
-        if self.term:
-            self.term.resize(rows, cols)
+    def api_term_resize(self, which, rows, cols):
+        term = self.terms.get(which)
+        if term:
+            term.resize(rows, cols)
         return {}
 
     def api_term_close(self):
-        if self.term:
-            self.term.close()
-        self.term = None
+        """Another project: the programs end, but an installation goes on."""
+        for which, term in list(self.terms.items()):
+            if not (term.installing and term.running):
+                term.close()
+                del self.terms[which]
         return {}
 
     def _chat(self, who):

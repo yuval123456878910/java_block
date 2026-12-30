@@ -43,7 +43,7 @@ def program(tmp_path):
 
 @pytest.mark.skipif(os.name == "nt", reason="needs a Unix terminal")
 def test_a_real_terminal(program, tmp_path):
-    t = terminal.Terminal(program, tmp_path, 24, 90)
+    t = terminal.Terminal([program], tmp_path, 24, 90)
     until(t, f"in {tmp_path} True (90, 24) \u05e9")
     t.write("hello \u05e9\r")
     until(t, "got hello \u05e9")
@@ -63,7 +63,7 @@ def test_a_real_terminal(program, tmp_path):
 
 @pytest.mark.skipif(os.name == "nt", reason="needs a Unix terminal")
 def test_close_ends_the_program(program, tmp_path):
-    t = terminal.Terminal(program, tmp_path, 24, 90)
+    t = terminal.Terminal([program], tmp_path, 24, 90)
     until(t, "in ")
     t.close()
     assert t.pty.process.poll() is not None
@@ -73,7 +73,7 @@ def test_old_output_is_dropped(monkeypatch):
     monkeypatch.setattr(terminal, "KEEP", 100)
     parts = [bytes([65 + n]) * 30 for n in range(10)] + [b""]
     monkeypatch.setattr(terminal, "WindowsPty" if os.name == "nt" else "UnixPty", lambda *a: types.SimpleNamespace(read=lambda: parts.pop(0)))
-    t = terminal.Terminal("x", ".", 24, 80)
+    t = terminal.Terminal(["x"], ".", 24, 80)
     while t.running:
         time.sleep(.01)
     got = t.poll(0)
@@ -106,7 +106,7 @@ def test_windows_calls(monkeypatch, tmp_path):
 
     monkeypatch.setitem(sys.modules, "winpty", types.SimpleNamespace(PTY=PTY))
     monkeypatch.setattr(subprocess, "run", lambda cmd, **_: calls.append(cmd))
-    p = terminal.WindowsPty(r"C:\x\claude.exe", tmp_path, dict(A="1", B="2"), 24, 80)
+    p = terminal.WindowsPty([r"C:\x\claude.exe"], tmp_path, dict(A="1", B="2"), 24, 80)
     assert calls == [(80, 24), (r"C:\x\claude.exe", None, str(tmp_path), "A=1\0B=2\0")]
     p.resize(10, 20)
     p.kill()
@@ -119,12 +119,29 @@ def test_npm_install_goes_through_cmd(monkeypatch):
     assert terminal.windows_command(r"C:\Program Files\claude.CMD") == ("cmd.exe", r' /d /s /c ""C:\Program Files\claude.CMD""')
 
 
-def test_not_installed(monkeypatch, tmp_path):
+@pytest.mark.parametrize("which, folder, exe", [("claude", ".local/bin", "claude.exe"), ("codex", ".local/bin", "codex"), ("agy", ".local/bin", "agy"),
+                                                ("codex", "local/Programs/OpenAI/Codex/bin", "codex.exe"), ("agy", "local/agy/bin", "agy.exe")])
+def test_not_installed_then_found(monkeypatch, tmp_path, which, folder, exe):
     monkeypatch.setattr(terminal.shutil, "which", lambda n: None)
     monkeypatch.setattr(terminal.Path, "home", lambda: tmp_path)
-    with pytest.raises(ProjectError, match="not found"):
-        terminal.open_claude(tmp_path, 24, 80)
-    exe = tmp_path / ".local/bin/claude.exe"
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    with pytest.raises(ProjectError, match="not found.*Install it from"):
+        terminal.start(which, tmp_path, 24, 80)
+    exe = tmp_path / folder / exe
     exe.parent.mkdir(parents=True)
     exe.touch()
-    assert terminal.find_claude() == str(exe)
+    assert terminal.find(which) == str(exe)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a Unix terminal")
+def test_install_runs_in_the_terminal(monkeypatch):
+    monkeypatch.setitem(terminal.PROGRAMS["codex"], "unix", "echo installing | cat; test -t 0 && echo with a terminal")
+    t = terminal.install("codex", 24, 80)
+    assert "installing" in until(t, "with a terminal") and t.poll(0)["installing"]
+    with pytest.raises(ProjectError):
+        terminal.install("claude", 24, 80)
+
+
+def test_install_command_line_on_windows():
+    assert terminal.windows_command("powershell.exe", "-NoProfile", "-Command", "irm https://x/y.ps1 | iex") == (
+        "powershell.exe", ' -NoProfile -Command "irm https://x/y.ps1 | iex"')
