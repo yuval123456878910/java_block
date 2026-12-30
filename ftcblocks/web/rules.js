@@ -73,6 +73,66 @@ const Rules = {
     });
   },
 
+  /** The method block around b, unless a lambda or a class inside the method comes first. */
+  method(b) {
+    const home = Rules.around(b).find((p) => ['java_method', 'java_constructor', 'java_class', 'java_lambda', 'java_lambda_block', 'java_anon'].includes(p.type) || Rules.makes(p).includes('method'));
+    return home?.type === 'java_method' ? home : null;
+  },
+
+  /** The ensure block that checks this return, or null. */
+  ensureOf(method) {
+    let b = method?.getInputTargetBlock('BODY');
+    while (b && b.type !== 'rule_ensure') b = b.getNextBlock();
+    return b || null;
+  },
+
+  /** The value of an expression block as far as it is written out; undefined if it depends on the running program. */
+  value(b, returned) {
+    if (!b) return undefined;
+    const at = (n) => Rules.value(b.getInputTargetBlock(n), returned), f = (n) => b.getFieldValue(n);
+    if (b.type === 'rule_result') return returned;
+    if (b.type === 'java_string') return f('V');
+    if (b.type === 'java_bool') return f('V') === 'true';
+    if (b.type === 'java_null') return null;
+    if (b.type === 'java_number') {
+      const n = Number(f('V').replace(/_/g, '').replace(/^(-?[\d.]+(?:[eE][+-]?\d+)?)[dDfFlL]$/, '$1'));
+      return Number.isNaN(n) || /^-?0\d/.test(f('V')) ? undefined : n;
+    }
+    if (b.type === 'java_logic') {
+      const [x, y] = [at('A'), at('B')], stop = f('OP') === '||';
+      return x === stop || y === stop ? stop : x === undefined || y === undefined ? undefined : !stop;
+    }
+    if (b.type === 'java_not') { const x = at('A'); return x === undefined ? undefined : !x; }
+    if (b.type === 'java_unary') { const x = at('A'); return typeof x === 'number' && f('OP') !== '~' ? (f('OP') === '-' ? -x : x) : undefined; }
+    if (!['java_compare', 'java_math'].includes(b.type)) return undefined;
+    const x = at('A'), y = at('B');
+    if (typeof x !== 'number' || typeof y !== 'number') {   // == on text compares objects in Java
+      return b.type === 'java_compare' && x !== undefined && y !== undefined && (x === null || y === null) ? (f('OP') === '==' ? x === y : f('OP') === '!=' ? x !== y : undefined) : undefined;
+    }
+    return {'+': x + y, '-': x - y, '*': x * y, '==': x === y, '!=': x !== y, '<': x < y, '<=': x <= y, '>': x > y, '>=': x >= y}[f('OP')];
+  },
+
+  /** What is wrong with an ensure block, a <return> block or a return that an ensure block checks. */
+  ensureProblem(b) {
+    if (b.type === 'rule_result') return Rules.around(b).some((p) => p.type === 'rule_ensure') ? null : '<return> only works inside an ensure block.';
+    const method = Rules.method(b);
+    if (b.type === 'rule_ensure') {
+      if (!method || b.getSurroundParent() !== method) return 'Ensure goes directly in a function, not inside a loop, an if or a lambda.';
+      if (Rules.ensureOf(method) !== b) return 'A function has one ensure block. Join the conditions with “and”.';
+      const type = method.getFieldValue('TYPE').trim();
+      if (type === 'void') return 'This function is void: it returns nothing that could be checked.';
+      if (['boolean', 'Boolean', 'float', 'byte', 'short', 'char'].includes(type)) return `Ensure does not work with ${type}. Use ${type === 'float' ? 'double' : 'int, double, long or String'}.`;
+      for (let p = b.getPreviousBlock(); p && p !== method; p = p.getPreviousBlock()) {
+        if (p.type.startsWith('java_return') || p.getDescendants(false).some((x) => ['java_return', 'rule_return'].includes(x.type))) return 'Put ensure first: the returns above it are not checked.';
+      }
+      return null;
+    }
+    const check = ['java_return', 'rule_return'].includes(b.type) && Rules.ensureOf(method), given = check && b.getInputTargetBlock('VALUE');
+    const value = given ? Rules.value(given) : undefined;
+    if (value === undefined || Rules.value(check.getInputTargetBlock('COND'), value) !== false) return null;
+    return `Not allowed: this returns ${given.toString()}, but the function has “${check.toString()}”.`;
+  },
+
   /** Does the return in a block from the Rules menu fit the function around it? */
   returnProblem(b) {
     const kind = {rule_allow: 'boolean', rule_refuse: 'boolean', rule_return: 'value', rule_continue: 'void', rule_leave: 'void'}[b.type];
@@ -93,6 +153,8 @@ const Rules = {
     if (place) out.push(place);
     const back = Rules.returnProblem(b);
     if (back) out.push(back);
+    const ensure = Rules.ensureProblem(b);
+    if (ensure) out.push(ensure);
     for (const [name, rule] of Object.entries(rules.slots || {})) {
       const p = Rules.valueProblem(rule, b.getInputTargetBlock(name));
       if (p) out.push(`“${name}” ${p}.`);
@@ -105,7 +167,7 @@ const Rules = {
     const all = new Map(), once = new Set();
     if (!Rules.on) return all;
     for (const b of ws.getAllBlocks(true)) {
-      if ((!Object.keys(Rules.of(b)).length && !b.type.startsWith('rule_')) || b.isInsertionMarker() || b.getRootBlock().type !== 'java_file') continue;
+      if ((!Object.keys(Rules.of(b)).length && !b.type.startsWith('rule_') && b.type !== 'java_return') || b.isInsertionMarker() || b.getRootBlock().type !== 'java_file') continue;
       const found = Rules.problems(b);
       if (Rules.of(b).once && once.has(b.type)) found.push('This block may be in a file only once.');
       once.add(b.type);
@@ -120,6 +182,12 @@ const Rules = {
   },
 
   setUp() {
+    // A return typed in the Java gets its check when the typing is done.
+    cm.on('blur', () => setTimeout(() => {
+      if (!Rules.on || !S_.path || cm.hasFocus() || S_.errors.length || !ws.getBlocksByType('rule_ensure').length) return;
+      if (fromText.pending()) return void setTimeout(() => cm.hasFocus() || S_.errors.length || fromBlocks(), 900);
+      fromBlocks();
+    }, 200));
     const checker = ws.connectionChecker, drag = checker.doDragChecks;
     checker.doDragChecks = function (a, b, distance) { return drag.call(this, a, b, distance) && (!Rules.on || Rules.allows(a, b)); };
   },

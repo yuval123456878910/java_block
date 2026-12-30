@@ -10,6 +10,7 @@ out byte for byte.  Only blocks that are new, or whose number of parts changed, 
 written from the default layout.
 """
 
+import copy
 import itertools
 import json
 import re
@@ -110,6 +111,10 @@ def _canon(x):
     return json.dumps(x or {}, sort_keys=True)
 
 
+def _span(node):
+    return node.start_byte, node.end_byte
+
+
 def real(node):
     """Children without comments."""
     return [c for c in node.children if c.type not in _COMMENTS]
@@ -198,6 +203,21 @@ def _mouth(node):
     if node.type in _BODIES and node.named_child_count == 1:
         m = re.match(r"\$\$(\w+)", node.named_children[0].text.decode())
         return m and m[1]
+
+
+# A function with an "ensure" block: a check at the top, and every return below goes through it.
+_ENSURED = re.compile(r"\bensure\.apply(?:As(?:Int|Long|Double))?\($")
+
+
+def _ensure_java(type_, name, unit):
+    """The Java before and after the condition, and the call around a returned value. None if the type has no check."""
+    type_ = (type_ or "double").strip()
+    if type_ in ("void", "boolean", "Boolean", "float", "byte", "short", "char"):
+        return None
+    small = dict(int="Int", long="Long", double="Double").get(type_)
+    decl = f"{small}UnaryOperator" if small else f"UnaryOperator<{type_}>"
+    return (f"{decl} ensure = returned -> {{\n{unit}if (", f") return returned;\n{unit}throw new IllegalStateException(\"{name}() may not return \" + returned);\n}};",
+            f"ensure.applyAs{small}(" if small else "ensure.apply(")
 
 
 def _choice(node):
@@ -314,7 +334,7 @@ class Template:
                 b = _Block(conv, self.spec["type"], start, node.end_byte)
                 for kind, name, arg in binds:
                     if kind == "v":
-                        b.v(name, arg, d=self.kind(name)["default"] or "null")
+                        b.v(name, conv.answer(arg) if self.spec["type"] == "rule_return" and name == "VALUE" else arg, d=self.kind(name)["default"] or "null")
                     elif kind == "s":
                         conv.body(b, name, arg)
                     elif kind == "m":
@@ -402,6 +422,7 @@ class Registry:
     """The blocks known for a project: built-in templates plus the user's own."""
 
     def __init__(self, custom=(), rules=False):
+        self.rules = rules
         self.templates, self.errors = {}, []
         for spec in list(custom) + specs.TEMPLATES:   # the user's blocks win
             if spec["category"] == "rules" and not rules:
@@ -455,7 +476,7 @@ class Converter:
             steps = [n for n in steps if n in (2, 3, 4, 8)]
             if steps:
                 self.unit = " " * max(steps, key=steps.count)
-        self.types = {}
+        self.types, self.ensuring = {}, False
         self._scan(self.root)
 
     def _scan(self, root):
@@ -574,9 +595,54 @@ class Converter:
             hit = self.reg.match(self, "member", n, start)
             if hit:
                 return hit
+        cond = self._ensure_cond(n)
+        if cond and start == n.start_byte:
+            b, self.ensuring = _Block(self, "rule_ensure", start, n.end_byte), True
+            try:
+                return b.v("COND", cond, d="true").done()
+            finally:
+                self.ensuring = False
         fn = getattr(self, "s_" + n.type, None)
         b = _Block(self, "", start, n.end_byte)
         return (fn and fn(n, b)) or self.raw(n, start)
+
+    # ---- the "ensure" of a function
+
+    def _ensure_cond(self, n):
+        """The condition, if this statement is exactly the check that an ensure block writes."""
+        fn = n.parent and n.parent.parent
+        if not self.reg.rules or n.type != "local_variable_declaration" or not fn or fn.type != "method_declaration" or b" ensure " not in n.text:
+            return None
+        want = _ensure_java(self.src(*_span(fn.child_by_field_name("type"))), "", "")
+        value = n.children_by_field_name("declarator")[0].child_by_field_name("value")
+        body = value and value.type == "lambda_expression" and value.child_by_field_name("body")
+        first = body and body.type == "block" and body.named_children and body.named_children[0]
+        if not want or not first or first.type != "if_statement":
+            return None
+        cond = first.child_by_field_name("condition").named_children
+        if len(cond) != 1:
+            return None
+        text = lambda s: re.sub(r"\s+|\"[^\"]*\"", "", s)
+        before, after = self.src(n.start_byte, cond[0].start_byte), self.src(cond[0].end_byte, n.end_byte)
+        return cond[0] if text(before) == text(want[0]) and text(after) == text(want[1]) else None
+
+    def answer(self, n):
+        """The value of a return, without the ensure.apply(...) around it if this function has an ensure block."""
+        whole = n
+        while n.type == "parenthesized_expression":
+            n = next(c for c in real(n) if c.is_named)
+        call = n.type == "method_invocation" and n.child_by_field_name("arguments")
+        if not call or len(call.children) != 3 or not self.reg.rules or not _ENSURED.match(self.src(n.start_byte, call.start_byte + 1)):
+            return whole
+        inner, at = call.children[1], n.parent
+        while at and at.type != "method_declaration":
+            if at.type in ("lambda_expression", "class_body"):
+                return whole
+            at = at.parent
+        body = at and at.child_by_field_name("body")
+        check = body and next((c for c in body.named_children if c.end_byte < n.start_byte and self._ensure_cond(c)), None)
+        want = check and _ensure_java(self.src(*_span(at.child_by_field_name("type"))), "", "")
+        return inner if want and self.src(n.start_byte, call.start_byte + 1) == want[2] else whole
 
     # ---- bodies
 
@@ -744,6 +810,8 @@ class Converter:
         b.type = "java_return"
         kids = [c for c in real(n) if c.is_named]
         at = n.start_byte + len("return")
+        if kids and self.answer(kids[0]) != kids[0]:
+            return b.v("VALUE", self.answer(kids[0]), d="0").done()
         return b.opt("VALUE", kids[0] if kids else None, at, kids[0].end_byte if kids else at, " ").done()
 
     def s_throw_statement(self, n, b):
@@ -861,6 +929,9 @@ class Converter:
         fn = getattr(self, "e_" + n.type, None)
         if n.type in ("identifier", "this", "field_access", "class_literal", "method_reference") and re.match(
                 r"[\w$]+(\.[\w$]+)*(::\w+)?\Z", text):
+            if self.ensuring and text == "returned":
+                b.type = "rule_result"
+                return b.done()
             b.type = "java_name"
             return b.f("NAME", n.start_byte, n.end_byte).done()
         if re.fullmatch(r"-?\s*[\d.][\w.]*([eE][+-]?\d+[fFdD]?)?", text) and not n.child_by_field_name("operator") or (
@@ -1003,6 +1074,7 @@ def _S(name, k="b", ci=None):
 
 _MOD = _F("MOD", a=" ")
 _SIMPLE = {
+    "rule_result": ["returned"],
     "java_file": [_S("BODY", "c", "")],
     "java_package": ["package ", _F("NAME"), ";"],
     "java_import": ["import ", _F("NAME"), ";"],
@@ -1112,19 +1184,64 @@ class Writer:
     def __init__(self, registry):
         self.reg = registry
         self.unit = UNIT
+        self.fn = self.check = None   # the function being written, and the call its ensure block puts around returned values
 
     def file(self, b):
         self.unit = _data(b).get("u", UNIT)
         return self.render(b, "")
 
     def render(self, b, ind):
+        t = b["type"]
+        if t not in ("java_method", "java_constructor", "java_class", "java_lambda", "java_lambda_block", "java_anon"):
+            return self._render(b, ind)
+        before = self.fn, self.check
+        self.fn, self.check = (b if t == "java_method" else None), None
+        try:
+            return self._render(b, ind)
+        finally:
+            self.fn, self.check = before
+
+    def _ensure(self, b, segs):
+        """The pieces of an ensure block. They depend on the function it is in."""
+        fields = (self.fn or {}).get("fields") or {}
+        top = self.fn and any(k is b for k in _child(self.fn, "BODY") or ())
+        new = _ensure_java(fields.get("TYPE") if top else None, fields.get("NAME", "This function"), self.unit)
+        new = new or _ensure_java("double", fields.get("NAME", "This function"), self.unit)
+        if top and not self.check:
+            self.check = new[2]
+        flat = lambda s: re.sub(r"\s+", "", s)
+        if segs and len(segs) == 3 and flat(segs[0]) == flat(new[0]) and flat(segs[2]) == flat(new[1]):
+            return segs
+        return [new[0], _V("COND", 0, "true"), new[1]]
+
+    def _returned(self, b, segs):
+        """Puts the check around the value of a return, or takes it away when the ensure block is gone."""
+        i = next((i for i, h in enumerate(segs) if isinstance(h, dict) and h.get("v") == "VALUE"), None)
+        if i is None:
+            return segs
+        pre, post = segs[i - 1] if i and isinstance(segs[i - 1], str) else "", segs[i + 1] if len(segs) > i + 1 and isinstance(segs[i + 1], str) else ""
+        old = _ENSURED.search(pre)
+        if (old[0] if old else None) == self.check or not old and _child(b, "VALUE") is None:
+            return segs
+        if old:
+            pre, post = pre[:old.start()], post[1:]
+        if self.check:
+            pre, post = pre + segs[i].get("b", "") + self.check, ")" + post
+        return segs[:i - 1] + [pre, dict({k: v for k, v in segs[i].items() if k not in ("b", "o")}, p=0), post] + segs[i + 2:]
+
+    def _render(self, b, ind):
         d = _data(b)
         want = {n for n in (b.get("inputs") or {}) if _child(b, n)} | set(b.get("fields") or {})
         have = {h.get("f") or h.get("v") or h.get("s") for h in d.get("s", ()) if isinstance(h, dict)}
         if d and d.get("x") == _canon(b.get("extraState")) and want <= have and d.get("t", b["type"]) == b["type"]:
             segs, old = d["s"], d["i"]
         else:
-            segs, old = _default(b, self.reg), ""
+            segs, old = _default(b, self.reg) if b["type"] != "rule_ensure" else None, ""
+        if b["type"] == "rule_ensure":
+            was, segs = segs, self._ensure(b, segs)
+            old = old if segs is was else ""
+        elif b["type"] in ("java_return", "rule_return"):
+            segs = self._returned(b, segs)
         same = old == ind
 
         def lit(s):
@@ -1275,6 +1392,8 @@ def blocks_to_java(block, registry):
 
 def snippet(java, registry):
     """Palette entry for a piece of Java: no source data, literals as replaceable shadows."""
+    if isinstance(java, dict):
+        return copy.deepcopy(java)
     def inside(b):   # the class or method around it may be shown as a block of the user's own
         return next(i["block"] for i in b["inputs"].values() if isinstance(i["block"], list))
 

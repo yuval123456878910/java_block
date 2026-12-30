@@ -31,7 +31,9 @@ browser instead. `--browser` does the same anywhere.
   and new blocks appear by themselves.
   A block can be a command, a value, an annotation, or a part of a class: a field, a method or a whole class, with
   `public` / `private` / `static` as a choice.
-- **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group: `allow if`,
+- **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group.
+  `ensure: <return> > 10` at the top of a function checks every value it returns: a written-out value that breaks it gets a warning
+  at once, and any other value is checked while the robot runs (the OpMode stops with a message). The other blocks are `allow if`,
   `refuse if`, `return … only if`, `only continue if` and `return only if`. Each is one line of Java, such as `if (ready) return true;`.
 - **Rules for your own blocks:** with the same switch, **My blocks** lets you say where a
   block may go, that it is used only once, and which values it accepts. A block that breaks a rule does not snap in, and Java that

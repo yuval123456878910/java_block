@@ -263,6 +263,8 @@ _T = [
 # Blocks whose Java is handled in code (convert.py).  Shape "both" = in classes and methods.
 # type, category, shape, message (None = built by app.js because the number of parts varies)
 _S = [
+    ("rule_ensure", "rules", "stmt", "ensure: %COND", dict(COND="value")),
+    ("rule_result", "rules", "expr", "<return>", {}),
     ("java_file", "structure", "root", "Java file %%BODY", dict(BODY="members")),
     ("java_package", "structure", "member", "package %NAME", dict(NAME="text")),
     ("java_import", "structure", "member", "import %NAME", dict(NAME="text")),
@@ -390,8 +392,21 @@ while (opModeIsActive() && leftDrive.isBusy()) {
 leftDrive.setPower(0);"""
 
 # Extra palette entries, written as Java. "@m " = class member / annotation, "@e " = expression, else statements.
+def _ensure(op, limit):
+    return dict(type="rule_ensure", inputs=dict(COND=dict(block=dict(type="java_compare", fields=dict(OP=op), inputs=dict(
+        A=dict(block=dict(type="rule_result")), B=dict(shadow=dict(type="java_number", fields=dict(V=limit))))))))
+
+
 PALETTE = {
-    "rules": ["@m private boolean isAllowed() {\n    if (gamepad1.left_bumper) return false;\n    return true;\n}", "return true;", "return false;",
+    "rules": [_ensure(">", "10"), dict(type="rule_result"),
+              """@m private int myNumber() {
+    IntUnaryOperator ensure = returned -> {
+        if (returned > 10) return returned;
+        throw new IllegalStateException("myNumber() may not return " + returned);
+    };
+    return ensure.applyAsInt(11);
+}""",
+              "@m private boolean isAllowed() {\n    if (gamepad1.left_bumper) return false;\n    return true;\n}", "return true;", "return false;",
               "if (isAllowed()) {\n}", "@e isAllowed()"],
     "opmode": ["@m " + _OPMODE, "@m " + _OPMODE.replace("public class", "public static class"), "while (opModeIsActive()) {\n}", "@m @Override\npublic void runOpMode() {\n}",
                "@m @Override\npublic void init() {\n}", "@m @Override\npublic void loop() {\n}",
@@ -448,5 +463,6 @@ org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit org.firstinspir
 org.firstinspires.ftc.robotcore.external.navigation.Pose3D org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles
 org.firstinspires.ftc.vision.VisionPortal org.firstinspires.ftc.vision.apriltag.AprilTagDetection
 org.firstinspires.ftc.vision.apriltag.AprilTagProcessor
-java.util.ArrayList java.util.List java.util.Locale java.util.Map java.util.HashMap java.util.Arrays
+java.util.function.DoubleUnaryOperator java.util.function.IntUnaryOperator java.util.function.LongUnaryOperator
+java.util.function.UnaryOperator java.util.ArrayList java.util.List java.util.Locale java.util.Map java.util.HashMap java.util.Arrays
 """.split()}

@@ -57,5 +57,5 @@ def test_the_switch_adds_and_removes_the_group(demo):
     app = App()
     assert "rules" not in app.api_open(str(demo))["palette"]
     on = app.api_settings(rules=True)
-    assert len(on["palette"]["rules"]) == 10 and '"rule_' in json.dumps(on["palette"]["rules"]) and not on["blockErrors"]
+    assert len(on["palette"]["rules"]) == 13 and '"rule_' in json.dumps(on["palette"]["rules"]) and not on["blockErrors"]
     assert "rules" not in app.api_settings(rules=False)["palette"] and app.api_settings(stay=True) == {}
