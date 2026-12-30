@@ -34,6 +34,7 @@ browser instead. `--browser` does the same anywhere.
   the ones you choose into the project.
 - **View > Themes and sizes** (Ctrl+,) has six themes: Windows 7, Windows XP, Windows 98, NES, PlayStation and Modern (like Scratch).
   It also sets the size of the menu blocks, the letters and every pane. Panes and dialogs can be resized by dragging their edges too.
+- **Keep the block menu open when I zoom**, in the same window, stops the menu from closing when you zoom the code.
 - Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.
 - **File > Combine OpModes into one file** puts several OpModes in one Java file; the robot still lists each one.
 - **Hardware names fill themselves in.** Choose a device in a `set … to hardware … named …` block and its type and

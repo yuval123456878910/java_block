@@ -122,7 +122,7 @@ def test_themes_and_sizes_are_remembered(tmp_path, monkeypatch):
     assert b'<html data-theme="seven" lang' in page() and b"7.css" in page()
     App().api_settings(dark=True)
     App().api_settings(sizes={"side": 300, "text": 14.5, "evil": 3, "java": "x", "ai": True})
-    assert App().settings == dict(dark=True, theme="seven", sizes={"side": 300, "text": 14.5})
+    assert App().settings == dict(dark=True, stay=False, theme="seven", sizes={"side": 300, "text": 14.5})
     assert b'<html data-theme="seven" class="dark" lang' in page()
     for name in THEMES:
         App().api_settings(theme=name)
@@ -132,6 +132,8 @@ def test_themes_and_sizes_are_remembered(tmp_path, monkeypatch):
         assert all((WEB / x).is_file() for x in links)
     App().api_settings(theme='"><script>', dark=False)
     assert App().settings["theme"] == "seven" and App().settings["sizes"]["side"] == 300
+    App().api_settings(stay=True)
+    assert App().settings["stay"] is True and App().settings["sizes"]["side"] == 300 and App().api_start()["stay"] is True
     for bad in ("[broken", "[]", '{"theme": [], "sizes": 3}'):
         (tmp_path / "settings.json").write_text(bad)
         assert b'<html data-theme="seven" lang' in page()

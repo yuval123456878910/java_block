@@ -35,7 +35,7 @@ class App:
 
     @property
     def settings(self):
-        """What the user chose: dark, theme, sizes. Anything unknown in the file is left out."""
+        """What the user chose: dark, stay (the block menu stays open when zooming), theme, sizes. Anything unknown in the file is left out."""
         try:
             got = json.loads((HOME / "settings.json").read_text("utf-8"))
         except (OSError, ValueError):
@@ -45,7 +45,7 @@ class App:
     @staticmethod
     def _clean(got):
         sizes = got.get("sizes") if isinstance(got.get("sizes"), dict) else {}
-        return dict(dark=got.get("dark") is True, theme=got["theme"] if got.get("theme") in THEMES else THEMES[0],
+        return dict(dark=got.get("dark") is True, stay=got.get("stay") is True, theme=got["theme"] if got.get("theme") in THEMES else THEMES[0],
                     sizes={k: v for k, v in sizes.items() if k in SIZES and type(v) in (int, float) and 0 < v < 5000})
 
     @property
@@ -94,7 +94,7 @@ class App:
         self._reload_blocks()
         return dict(project=self.project.info() if self.project else None, recent=self._recent(), home=str(Path.home()),
                     kinds={k: v[0] for k, v in NEW_FILES.items()}, native=bool(self.pick_folder),
-                    sizes=self.settings["sizes"], **self.api_blocks())
+                    sizes=self.settings["sizes"], stay=self.settings["stay"], **self.api_blocks())
 
     def api_open(self, path):
         self.project = Project(path)

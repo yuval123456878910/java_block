@@ -821,6 +821,7 @@ function setUp() {
   cm = CodeMirror($('#java'), {mode: 'text/x-java', lineNumbers: true, indentUnit: 4, matchBrackets: true, autoCloseBrackets: true, styleActiveLine: true,
     extraKeys: {Tab: (c) => (c.somethingSelected() ? c.indentSelection('add') : c.replaceSelection('    ', 'end'))}});
   setUpZoom();
+  BlockMenu.setUp();
   cm.getInputField().setAttribute('aria-label', 'Java code');
   cm.on('change', (_, change) => {
     if (change.origin === 'blocks' || change.origin === 'setValue' || !S_.path) return;
@@ -870,6 +871,7 @@ guard(async () => {
   setUp();
   S_.info = await api('start');
   Sizes.set(S_.info.sizes, false);
+  BlockMenu.stay = S_.info.stay;
   useProject(S_.info);
   drawWelcome();
   if (S_.project) $('#st-file').textContent = S_.project.root;

@@ -81,6 +81,28 @@ const Sizes = {
   },
 };
 
+/** Blockly closes the block menu whenever the zoom changes. With the setting on, it stays open. */
+const BlockMenu = {
+  stay: false,
+  setUp() {
+    const setScale = ws.setScale, hideChaff = ws.hideChaff, toolbox = ws.getToolbox(), autoHide = toolbox.autoHide;
+    let zooming = false;
+    ws.setScale = function (scale) {
+      const before = zooming;
+      zooming = true;
+      try { setScale.call(this, scale); } finally { zooming = before; }
+    };
+    ws.hideChaff = function (keep) { hideChaff.call(this, keep || (zooming && BlockMenu.stay)); };
+    // The + and - buttons also take the focus from the menu, which closes it too.
+    toolbox.autoHide = function (keep) { autoHide.call(this, keep || (zooming && BlockMenu.stay)); };
+    $('#blockly').addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('.blocklyZoom')) return;
+      zooming = true;
+      setTimeout(() => { zooming = false; });
+    }, true);
+  },
+};
+
 /** The page is loaded again for another theme, because the blocks are drawn and measured differently. */
 async function useTheme(id) {
   if (id === document.documentElement.dataset.theme) return;
@@ -108,6 +130,10 @@ async function settingsDialog() {
   const looks = el('div', {className: 'themes'}, Object.entries(THEMES).map(([id, t]) =>
     el('button', {type: 'button', 'aria-pressed': String(id === root.dataset.theme), onclick: () => guard(() => useTheme(id))}, el('i', {style: 'background:' + t.look}), t.name)));
   const dark = el('input', {type: 'checkbox', id: 'set-dark', checked: root.classList.contains('dark'), disabled: !!theme().dark, onchange: () => run('dark')});
+  const stay = el('input', {type: 'checkbox', id: 'set-stay', checked: BlockMenu.stay, onchange: () => guard(async () => {
+    BlockMenu.stay = stay.checked;
+    await api('settings', {stay: stay.checked});
+  })});
   const sliders = {}, rows = Object.entries(SIZES).map(([k, [label, min, max, step, , unit]]) => {
     const out = el('output', {});
     const show = () => { out.textContent = Math.round(Sizes.now[k] * 10) / 10 + (unit === '%' ? '%' : ''); };
@@ -119,6 +145,7 @@ async function settingsDialog() {
   await dialog('Themes and sizes', el('div', {}, el('h2', {}, 'Theme'), looks,
     el('div', {}, dark, el('label', {htmlFor: 'set-dark'}, theme().dark ? 'Dark mode (this theme is always dark)' : 'Dark mode')),
     el('h2', {style: 'margin-top:14px'}, 'Sizes'), el('div', {className: 'sizes'}, rows.flat()),
+    el('div', {}, stay, el('label', {htmlFor: 'set-stay'}, 'Keep the block menu open when I zoom')),
     el('p', {className: 'hint'}, 'You can also drag the edges between the panes, and the bottom right corner of a window like this one.'),
     el('button', {type: 'button', onclick: () => {
       Sizes.set(Object.fromEntries(Object.entries(SIZES).map(([k, s]) => [k, s[4]])));
