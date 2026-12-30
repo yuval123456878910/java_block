@@ -33,10 +33,13 @@ class NameField extends Blockly.FieldDropdown {
     this.setValue(value);
   }
   doClassValidation_(v) { return typeof v === 'string' ? v : null; }
-  doValueUpdate_(v) {
-    this.value_ = v;
-    this.getOptions(false);   // the list always contains the current value
-    super.doValueUpdate_(v);
+  /** Blockly asks for the list at every change and drawing. Finding the names goes through the whole program, so that waits until the menu opens. */
+  getOptions(cached) {
+    return this.opening ? super.getOptions(cached) : [[this.value_ || '…', this.value_ || '']];
+  }
+  dropdownCreate() {
+    this.opening = true;
+    try { super.dropdownCreate(); } finally { this.opening = false; }
   }
   onItemSelected_(menu, item) {
     if (item.getValue() !== '\u0000') return super.onItemSelected_(menu, item);

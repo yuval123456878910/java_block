@@ -27,26 +27,46 @@ const SIZES = {
 const Sizes = {
   now: Object.fromEntries(Object.entries(SIZES).map(([k, s]) => [k, s[4]])),
 
+  waiting: false, took: 0,
+  changed: new Set(),   // the sizes that fit() still has to look at
+
+  /** The elements that use a size. On the root, each step of a drag would restyle the whole page, with every block. */
+  users: (k) => document.querySelectorAll({side: '#side', menu: '.blocklyToolbox, #menu-split', java: '#java-pane', text: '#java', config: '#cfg-side', ai: '#ai'}[k] || ':root'),
+
   /** Changes sizes on the screen; keep: also remembers them. */
   set(some, keep = true) {
     for (const [k, v] of Object.entries(some)) {
       if (!SIZES[k] || !Number.isFinite(v)) continue;
       const [, min, max, , normal] = SIZES[k];
       this.now[k] = Math.min(max, Math.max(min, v));
-      if (this.now[k] === normal) document.documentElement.style.removeProperty('--size-' + k);
-      else document.documentElement.style.setProperty('--size-' + k, this.now[k]);
+      for (const e of this.users(k)) {
+        if (this.now[k] === normal) e.style.removeProperty('--size-' + k);
+        else e.style.setProperty('--size-' + k, this.now[k]);
+      }
     }
-    cancelAnimationFrame(this.frame);
-    this.frame = requestAnimationFrame(() => this.fit('blocks' in some));
+    Object.keys(some).forEach((k) => this.changed.add(k));
+    if (!this.waiting) {
+      this.waiting = true;
+      const next = () => requestAnimationFrame(() => {
+        this.waiting = false;
+        const start = performance.now();
+        this.fit();
+        this.took = performance.now() - start;
+      });
+      // With a very long program this is slow. Then the edge still follows the mouse, and the blocks follow a few times a second.
+      if (this.took > 20) setTimeout(next, Math.min(250, this.took * 3)); else next();
+    }
     if (keep) this.save();
   },
 
   /** Blockly and CodeMirror measure themselves, so they have to be told. */
-  fit(menu) {
+  fit() {
     if (!ws || !cm) return;
-    if (menu) ws.getFlyout().reflow();
+    const changed = this.changed;
+    this.changed = new Set();
+    if (changed.has('blocks')) ws.getFlyout().reflow();
     if (!$('#view-code').hidden) {
-      ws.getToolbox()?.handleToolboxItemResize();
+      if (changed.has('menu') || changed.has('letters')) ws.getToolbox()?.handleToolboxItemResize();   // moves the code along
       Blockly.svgResize(ws);
       cm.refresh();
     }
@@ -105,7 +125,7 @@ const BlockMenu = {
     };
     let width = 0;
     Object.defineProperty(ws.getFlyout(), 'width_', {
-      get: () => (BlockMenu.stay ? Math.min(width, Math.max(160, ($('#blockly').clientWidth - ws.getToolbox().getWidth()) / 2)) : width),
+      get: () => (BlockMenu.stay ? Math.min(width, Math.max(160, (ws.getCachedParentSvgSize().width - ws.getToolbox().getWidth()) / 2)) : width),
       set: (v) => { width = v; },
     });
     // Without auto-close Blockly ignores a click on a block of the menu; it should still add the block to the code.
