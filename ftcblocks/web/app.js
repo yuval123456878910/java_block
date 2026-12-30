@@ -357,6 +357,7 @@ async function loadFile(path, keepView) {
 /** Notices when Android Studio or git changes the open file. */
 async function watch() {
   await lookAtDisk();
+  await lookForBlocks().catch((e) => status(e.message, true));
   if (Terms.some((t) => t.running) && ++S_.ticks % 3 === 0) await lookForFiles().catch((e) => status(e.message, true));
   setTimeout(watch, 1500);
 }

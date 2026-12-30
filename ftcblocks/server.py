@@ -80,6 +80,7 @@ class App:
 
     def _reload_blocks(self):
         custom, errors = [], []
+        self.custom_stamp = self.project.custom_stamp() if self.project else None
         try:
             for b in self.project.custom_blocks() if self.project else ():
                 try:
@@ -152,7 +153,7 @@ class App:
         return dict(specs=reg.specs(), palette=palette, categories={k: list(v) for k, v in specs.CATEGORIES.items()},
                     nameKinds={k: dict(types=sorted(v[0]) if v[0] else None, pattern=v[1].replace("(?i)", "")) for k, v in specs.NAME_KINDS.items()},
                     robot=self._robot_palette(), blockErrors=getattr(self, "block_errors", []),
-                    custom=self._custom(), devices={k: list(v) for k, v in config.DEVICES.items()},
+                    custom=self._custom(), customStamp=getattr(self, "custom_stamp", None), devices={k: list(v) for k, v in config.DEVICES.items()},
                     groups={k: list(v) for k, v in config.GROUPS.items()})
 
     def _custom(self):
@@ -186,6 +187,19 @@ class App:
             except convert.TemplateError as e:
                 raise ProjectError(f"“{b.get('label')}”: {e}") from None
         p.save_custom_blocks(blocks)
+        self._reload_blocks()
+        return self.api_blocks()
+
+    def api_custom_stamp(self):
+        return dict(stamp=self._need().custom_stamp())
+
+    def api_reload_blocks(self):
+        """After another program, such as an agent, changed ftc-blocks.json. A damaged file leaves the blocks as they are."""
+        try:
+            self._need().custom_blocks()
+        except ProjectError as e:
+            self.custom_stamp = self.project.custom_stamp()
+            return dict(damaged=str(e), customStamp=self.custom_stamp)
         self._reload_blocks()
         return self.api_blocks()
 
@@ -263,10 +277,11 @@ class App:
 
     def api_term_open(self, which, rows, cols, install=False):
         """Starts a program of terminal.PROGRAMS, or its installer, unless one is running already."""
-        term = self.terms.get(which)
+        term, skill = self.terms.get(which), None
         if not (term and term.running):
             self.terms[which] = terminal.install(which, rows, cols) if install else terminal.start(which, self._need().root, rows, cols)
-        return {}
+            skill = None if install else terminal.add_skill(which, self.project.root)
+        return dict(skill=skill)
 
     def api_term_poll(self, which, after=0):
         term = self.terms.get(which)

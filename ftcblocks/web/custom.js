@@ -26,7 +26,7 @@ async function customDialog() {
       for (const k of Object.keys(b.slots)) if (!names.includes(k)) delete b.slots[k];
       slots.replaceChildren(...names.flatMap((n) => {
         const now = b.slots[n] || 'value', isOpt = now.startsWith('opt:');
-        const kind = el('select', {'aria-label': n}, SLOT_KINDS.map(([v, l]) => el('option', {value: v, selected: isOpt ? v === 'opt:' : v === now}, l)));
+        const kind = el('select', {'aria-label': n}, [...SLOT_KINDS, ...(isOpt || SLOT_KINDS.some(([v]) => v === now) ? [] : [[now, now]])].map(([v, l]) => el('option', {value: v, selected: isOpt ? v === 'opt:' : v === now}, l)));
         const opts = el('input', {type: 'text', value: isOpt ? now.slice(4) : '', placeholder: 'FAST|SLOW', hidden: !isOpt, 'aria-label': 'choices'});
         const sync = () => { opts.hidden = kind.value !== 'opt:'; b.slots[n] = kind.value === 'opt:' ? 'opt:' + opts.value : kind.value; };
         kind.onchange = sync;
@@ -60,12 +60,32 @@ async function customDialog() {
     }
   }], ['Cancel', null]], 780);
   if (!saved) return;
-  const text = cm.getValue();
-  useProject({...saved, project: S_.project});
+  await useBlocks(saved);
   showPalette('custom');
-  if (S_.path) {   // code that matches a new block turns into it
-    const got = await api('parse', {text});
-    if (got.block && text === cm.getValue()) showBlocks(got.block, true);
-  }
   status('Your blocks are saved.');
+}
+
+/** Code that matches a new block turns into it. */
+async function useBlocks(got) {
+  const text = cm.getValue();
+  useProject({...got, project: S_.project});
+  if (!S_.path) return;
+  const now = await api('parse', {text});
+  if (now.block && text === cm.getValue()) showBlocks(now.block, true);
+}
+
+/** Loads the blocks again after another program, such as Claude Code, changed ftc-blocks.json. */
+async function lookForBlocks() {
+  if (!S_.project || document.hidden || $('.shade')) return;
+  await queue(async () => {
+    const busy = () => fromBlocks.pending() || fromText.pending() || ws.isDragging();
+    const {stamp} = await api('custom_stamp');
+    if (stamp === S_.info.customStamp || busy()) return;
+    const got = await api('reload_blocks');
+    S_.info.customStamp = got.customStamp;
+    if (got.damaged) return status(got.damaged, true);
+    const errors = got.blockErrors;
+    await useBlocks({...got, blockErrors: []});   // no window here: the user may be typing to the agent
+    if (errors.length) status(errors.join(' '), true); else status('My Blocks: loaded your changed blocks.');
+  });
 }

@@ -26,6 +26,9 @@ browser instead. `--browser` does the same anywhere.
 - **Java tab:** classes, methods, variables, logic, loops, math, text, arrays, comments.
 - **My Blocks tab:** turn a line of Java such as `shooter.shoot($speed);` into your own block, with its own
   tab and colour. They are saved in `ftc-blocks.json` in the project, so the whole team gets them.
+  Claude Code, Codex and Antigravity can make them too: ask for example "make blocks for my shooter class".
+  When you start one in the AI pane, the app adds a skill to the project that explains how (`.claude/skills` or `.agents/skills`),
+  and new blocks appear by themselves.
 - **Robot Configuration:** edit the hubs, ports, cameras and Limelight in `TeamCode/src/main/res/xml`. It
   points out duplicate names and ports, and blocks warn when they use a device that is not configured.
   The drop-down at the top switches between all configurations of the project.
@@ -98,6 +101,7 @@ which may use it to improve its products when the key is used for free. Nothing 
 | `ftcblocks/ai.py` | The assistant: talking to Claude, its tools, accepting and undoing changes |
 | `ftcblocks/gemini.py` | The same assistant with Google's Gemini |
 | `ftcblocks/refactor.py` | Renaming variables, methods and classes |
+| `ftcblocks/skill/SKILL.md`, `ftcblocks/check.py`, `ftcblocks/check_blocks.py` | The skill that teaches agents to make blocks, and the check they run |
 | `ftcblocks/terminal.py` | The terminal that runs the user's own Claude Code, Codex or Antigravity, and installs the last two |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |
 | `ftcblocks/project.py`, `server.py` | Files, and the local server behind the window |

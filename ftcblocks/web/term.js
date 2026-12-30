@@ -88,7 +88,8 @@ const makeTerminal = (which, tab, name, about) => ({
     this.fit.fit();
     this.x.reset();
     try {
-      await api('term_open', {which, install, rows: this.x.rows, cols: this.x.cols});
+      const {skill} = await api('term_open', {which, install, rows: this.x.rows, cols: this.x.cols});
+      if (skill) status(`${name} can now make blocks for you: added ${skill} to the project.`);
     } catch (e) {
       this.reset();
       throw e;

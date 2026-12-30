@@ -27,7 +27,7 @@ ftcblocks = "ftcblocks.__main__:main"
 packages = ["ftcblocks"]
 
 [tool.setuptools.package-data]
-ftcblocks = ["web/**/*"]
+ftcblocks = ["web/**/*", "skill/*"]
 
 [tool.pytest.ini_options]
 pythonpath = [".", "tests"]

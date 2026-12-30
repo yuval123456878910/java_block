@@ -460,6 +460,13 @@ class Project:
         except (ValueError, KeyError, TypeError):
             raise ProjectError(f"{CUSTOM_FILE} is damaged; fix or delete it to use your own blocks.") from None
 
+    def custom_stamp(self):
+        """Changes when the file of the user's blocks does."""
+        try:
+            return stamp((self.root / CUSTOM_FILE).read_bytes())
+        except OSError:
+            return None
+
     def save_custom_blocks(self, blocks):
         write_atomic(self.root / CUSTOM_FILE, (json.dumps(dict(blocks=blocks), indent=2) + "\n").encode())
 

@@ -15,18 +15,20 @@ import threading
 import time
 from pathlib import Path
 
-from .project import ProjectError
+from .project import ProjectError, write_atomic
 
+SKILL = Path(__file__).parent / "skill/SKILL.md"
+MARK = b"<!-- Written by FTC Blocks"
 KEEP = 1_000_000   # bytes of output kept, to draw the screen again after the page was reloaded
 
 
-# command: what to run; folder: where its installer puts it on Windows, below LOCALAPPDATA (elsewhere it is ~/.local/bin);
+# command: what to run; skills: where it looks for skills in a project; folder: where its installer puts it on Windows, below LOCALAPPDATA (elsewhere it is ~/.local/bin);
 # windows, unix: the maker's official installer, or None if this app does not offer to install it.
 PROGRAMS = {
-    "claude": dict(name="Claude Code", command="claude", site="claude.com/claude-code", folder=None, windows=None, unix=None),
-    "codex": dict(name="Codex", command="codex", site="github.com/openai/codex", folder="Programs/OpenAI/Codex/bin",
+    "claude": dict(name="Claude Code", command="claude", skills=".claude/skills", site="claude.com/claude-code", folder=None, windows=None, unix=None),
+    "codex": dict(name="Codex", command="codex", skills=".agents/skills", site="github.com/openai/codex", folder="Programs/OpenAI/Codex/bin",
                   windows="irm https://chatgpt.com/codex/install.ps1 | iex", unix="curl -fsSL https://chatgpt.com/codex/install.sh | sh"),
-    "agy": dict(name="Antigravity", command="agy", site="antigravity.google/download", folder="agy/bin",
+    "agy": dict(name="Antigravity", command="agy", skills=".agents/skills", site="antigravity.google/download", folder="agy/bin",
                 windows="irm https://antigravity.google/cli/install.ps1 | iex", unix="curl -fsSL https://antigravity.google/cli/install.sh | bash"),
 }
 
@@ -132,7 +134,8 @@ class Terminal:
     def __init__(self, command, folder, rows, cols, installing=False):
         self.installing = installing
         env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
-        env.update(TERM="xterm-256color", COLORTERM="truecolor")
+        env.update(TERM="xterm-256color", COLORTERM="truecolor", FTCBLOCKS_PYTHON=sys.executable,   # the skill checks blocks with these
+                   FTCBLOCKS_CHECK=str(Path(__file__).parent / "check_blocks.py"))
         try:
             self.pty = (WindowsPty if os.name == "nt" else UnixPty)(command, folder, env, *self._size(rows, cols))
         except ImportError:
@@ -194,6 +197,22 @@ def start(which, folder, rows, cols):
     if not program:
         raise ProjectError("{name} was not found on this computer. Install it from {site}, then try again.".format(**PROGRAMS[which]))
     return Terminal([program], folder, rows, cols)
+
+
+def add_skill(which, root):
+    """Puts the skill for making blocks where the program finds it. Returns its path if the file is new.
+
+    The user's own version, without the line about FTC Blocks, is left alone.
+    """
+    p = root / PROGRAMS[which]["skills"] / "ftc-custom-blocks/SKILL.md"
+    text = SKILL.read_bytes()
+    try:
+        old = p.read_bytes() if p.exists() else None
+        if old is None or MARK in old and old.replace(b"\r\n", b"\n") != text.replace(b"\r\n", b"\n"):
+            write_atomic(p, text)
+        return p.relative_to(root).as_posix() if old is None else None
+    except OSError:   # the program works without it
+        return None
 
 
 def install(which, rows, cols):
