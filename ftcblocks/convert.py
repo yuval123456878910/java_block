@@ -401,9 +401,11 @@ class Template:
 class Registry:
     """The blocks known for a project: built-in templates plus the user's own."""
 
-    def __init__(self, custom=()):
+    def __init__(self, custom=(), rules=False):
         self.templates, self.errors = {}, []
         for spec in list(custom) + specs.TEMPLATES:   # the user's blocks win
+            if spec["category"] == "rules" and not rules:
+                continue
             try:
                 self.templates.setdefault(spec["type"], Template(spec))
             except (TemplateError, KeyError, IndexError, AttributeError) as e:
@@ -448,9 +450,11 @@ class Converter:
         self.salt = uuid.uuid4().hex[:6] + ":"
         self.root = parse(self.b).root_node
         self.unit = "\t" if re.search(r"^\t", text, re.M) else UNIT
-        m = re.search(r"\{[^\n{}]*\n( +)\S", text)
-        if self.unit == UNIT and m:
-            self.unit = m[1] if len(m[1]) in (2, 3, 4, 8) else UNIT
+        if self.unit == UNIT:   # how much deeper the line after a { usually is
+            steps = [len(b) - len(a) for a, b in re.findall(r"^( *)(?:\S[^\n]*)?\{[^\n{}]*\n(?=(?:[ \t]*\n)*( +)\S)", text, re.M)]
+            steps = [n for n in steps if n in (2, 3, 4, 8)]
+            if steps:
+                self.unit = " " * max(steps, key=steps.count)
         self.types = {}
         self._scan(self.root)
 

@@ -73,11 +73,26 @@ const Rules = {
     });
   },
 
+  /** Does the return in a block from the Rules menu fit the function around it? */
+  returnProblem(b) {
+    const kind = {rule_allow: 'boolean', rule_refuse: 'boolean', rule_return: 'value', rule_continue: 'void', rule_leave: 'void'}[b.type];
+    if (!kind) return null;
+    const home = Rules.around(b).find((p) => p.type === 'java_method' || p.type === 'java_constructor' || !p.nextConnection || Rules.makes(p).includes('method'));
+    const type = home?.type === 'java_method' ? home.getFieldValue('TYPE').trim() : home?.type === 'java_constructor' ? 'void' : null;
+    if (!type) return null;   // a lambda, or a block of the user's own
+    if (kind === 'void') return type === 'void' ? null : `This function has to return a value (${type}). Use “return … only if”.`;
+    if (type === 'void') return 'This function is void, so it cannot return a value. Use “only continue if”, or put this in a function that gives an answer.';
+    if (kind === 'boolean' && !/^(boolean|Boolean|Object)$/.test(type)) return `Only a boolean function can allow or refuse. This one returns ${type}.`;
+    return null;
+  },
+
   /** The warnings for a block in the program. */
   problems(b) {
     const rules = Rules.of(b), out = [];
     const place = Rules.placeProblem(b, Rules.around(b));
     if (place) out.push(place);
+    const back = Rules.returnProblem(b);
+    if (back) out.push(back);
     for (const [name, rule] of Object.entries(rules.slots || {})) {
       const p = Rules.valueProblem(rule, b.getInputTargetBlock(name));
       if (p) out.push(`“${name}” ${p}.`);
@@ -90,7 +105,7 @@ const Rules = {
     const all = new Map(), once = new Set();
     if (!Rules.on) return all;
     for (const b of ws.getAllBlocks(true)) {
-      if (!Object.keys(Rules.of(b)).length || b.isInsertionMarker() || b.getRootBlock().type !== 'java_file') continue;
+      if ((!Object.keys(Rules.of(b)).length && !b.type.startsWith('rule_')) || b.isInsertionMarker() || b.getRootBlock().type !== 'java_file') continue;
       const found = Rules.problems(b);
       if (Rules.of(b).once && once.has(b.type)) found.push('This block may be in a file only once.');
       once.add(b.type);

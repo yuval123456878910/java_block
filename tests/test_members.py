@@ -123,3 +123,13 @@ def test_every_palette_block_still_works_next_to_own_classes(demo):
     app = App()
     got = app.api_open(str(demo))
     assert not got["blockErrors"] and len(got["palette"]["motor"]) > 5
+
+
+@pytest.mark.parametrize("unit", [2, 4, 8])
+def test_new_blocks_use_the_indent_of_the_file(unit):
+    java = "class A {\n\n    int q;\n\n    void m() {\n        a();\n    }\n}\n".replace("    ", " " * unit)   # opens with an empty line
+    reg = convert.Registry()
+    root, _ = convert.java_to_blocks(java, reg)
+    body = next(b for b in walk(root) if b["type"] == "java_class")["inputs"]["BODY"]["block"]
+    body += convert.snippet("@m int f() {\n    return 1;\n}", reg)
+    assert "\n    int f() {\n        return 1;\n    }\n".replace("    ", " " * unit) in convert.blocks_to_java(root, reg)

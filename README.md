@@ -31,7 +31,9 @@ browser instead. `--browser` does the same anywhere.
   and new blocks appear by themselves.
   A block can be a command, a value, an annotation, or a part of a class: a field, a method or a whole class, with
   `public` / `private` / `static` as a choice.
-- **Rules for your blocks (experimental):** turn them on in **View > Settings > Experimental**. Then **My blocks** lets you say where a
+- **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group: `allow if`,
+  `refuse if`, `return … only if`, `only continue if` and `return only if`. Each is one line of Java, such as `if (ready) return true;`.
+- **Rules for your own blocks:** with the same switch, **My blocks** lets you say where a
   block may go, that it is used only once, and which values it accepts. A block that breaks a rule does not snap in, and Java that
   breaks one gets a warning.
 - **Robot Configuration:** edit the hubs, ports, cameras and Limelight in `TeamCode/src/main/res/xml`. It

@@ -22,6 +22,7 @@ import re
 
 # id -> (label, colour, palette tab)
 CATEGORIES = {
+    "rules": ("Rules", "#b3261e", "ftc"),   # experimental: only there when it is switched on in the settings
     "opmode": ("OpMode", "#2F6FBF", "ftc"),
     "gamepad": ("Gamepad", "#7B4FB5", "ftc"),
     "hardware": ("Hardware Map", "#4A6785", "ftc"),
@@ -228,6 +229,17 @@ _T = [
     ("ftc_timer_reset", "timer", "stmt", "reset timer %T", "$T.reset();", dict(T="name:timer=runtime"), ""),
     ("ftc_timer_get", "timer", "expr", "timer %T in %U", "$T.$U()",
      dict(T="name:timer=runtime", U="opt:seconds|milliseconds"), "Time since the last reset."),
+    # ---- Rules
+    ("rule_allow", "rules", "stmt", "allow if %COND", ["if ($COND) return true;", "if ($COND) { return true; }"], dict(COND="value=true"),
+     "Ends the function with the answer true if the condition matches. Otherwise the next block runs."),
+    ("rule_refuse", "rules", "stmt", "refuse if %COND", ["if ($COND) return false;", "if ($COND) { return false; }"], dict(COND="value=false"),
+     "Ends the function with the answer false if the condition matches. Otherwise the next block runs."),
+    ("rule_return", "rules", "stmt", "return %VALUE only if %COND", ["if ($COND) return $VALUE;", "if ($COND) { return $VALUE; }"],
+     dict(VALUE="value=0", COND="value=true"), "Returns the value if the condition matches. Otherwise the next block runs."),
+    ("rule_continue", "rules", "stmt", "only continue if %COND", ["if (!($COND)) return;", "if (!($COND)) { return; }"], dict(COND="value=true"),
+     "Leaves the function here unless the condition matches."),
+    ("rule_leave", "rules", "stmt", "return only if %COND", ["if ($COND) return;", "if ($COND) { return; }"], dict(COND="value=false"),
+     "Leaves the function if the condition matches. Otherwise the next block runs."),
     # ---- Java templates
     ("java_override", "methods", "anno", "Override", "@Override", {}, "The method below replaces one from the parent class."),
     ("java_break", "loops", "stmt", "break out of loop / switch", "break;", {}, ""),
@@ -379,6 +391,8 @@ leftDrive.setPower(0);"""
 
 # Extra palette entries, written as Java. "@m " = class member / annotation, "@e " = expression, else statements.
 PALETTE = {
+    "rules": ["@m private boolean isAllowed() {\n    if (gamepad1.left_bumper) return false;\n    return true;\n}", "return true;", "return false;",
+              "if (isAllowed()) {\n}", "@e isAllowed()"],
     "opmode": ["@m " + _OPMODE, "@m " + _OPMODE.replace("public class", "public static class"), "while (opModeIsActive()) {\n}", "@m @Override\npublic void runOpMode() {\n}",
                "@m @Override\npublic void init() {\n}", "@m @Override\npublic void loop() {\n}",
                "@m @Override\npublic void start() {\n}", "@m @Override\npublic void stop() {\n}"],

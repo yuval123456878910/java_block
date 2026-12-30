@@ -92,17 +92,18 @@ def test_default_layout_keeps_the_program(path):
 
 
 def test_registry_and_palette():
-    assert not REG.errors
-    for spec in REG.specs():
+    reg = Registry(rules=True)
+    assert not reg.errors
+    for spec in reg.specs():
         if spec["message"]:
             assert set(re.findall(r"%%?([A-Za-z_]\w*)", spec["message"])) == set(spec["args"]), spec["type"]
     for spec in specs.TEMPLATES:
-        got = snippet(template_example(spec), REG)
+        got = snippet(template_example(spec), reg)
         got = got[0] if isinstance(got, list) else got
         assert got["type"] == spec["type"], (spec["type"], got)
     for items in specs.PALETTE.values():
         for java in items:
-            assert snippet(java, REG)
+            assert snippet(java, reg)
 
 
 def test_field_edit_touches_only_that_token():

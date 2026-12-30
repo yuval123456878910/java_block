@@ -92,7 +92,7 @@ Words such as `public`, `private`, `static` and `final` can be a choice there. A
 ## Rules for a block
 
 `rules` limits how a block is used. Add them when the user asks, or when the Java only works in one place. The app enforces them
-if the user turned on **View > Settings > Experimental > Rules for my blocks**: a block that breaks a rule does not snap in, and
+if the user turned on **View > Settings > Experimental > Rules**: a block that breaks a rule does not snap in, and
 Java that breaks one gets a warning. Tell the user to turn it on.
 
 ```json

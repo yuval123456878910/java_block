@@ -59,7 +59,7 @@ function toolbox(tab) {
       : [label('Create a robot configuration to get'), label('ready-made blocks for your devices here.')]);
   }
   for (const [id, [name, colour, where]] of Object.entries(categories)) {
-    if (where !== tab || id === 'custom') continue;
+    if (where !== tab || id === 'custom' || !palette[id]) continue;
     add(name, colour, id === 'variables' || id === 'methods' ? id.toUpperCase() : dynamic(id));
   }
   if (tab === 'custom') {
