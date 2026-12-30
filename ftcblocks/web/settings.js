@@ -96,6 +96,13 @@ const BlockMenu = {
     // The open menu lies over the code, as always, and does not push it aside. It leaves at least half of the room for the code.
     const metrics = ws.getMetricsManager(), measure = metrics.getFlyoutMetrics;
     metrics.getFlyoutMetrics = function (own) { return {...measure.call(this, own), ...(BlockMenu.stay && {width: 0, height: 0})}; };
+    // Blockly would push the code aside here as well, and it jumped to and fro while a pane was resized.
+    const place = ws.getToolbox().handleToolboxItemResize;
+    ws.getToolbox().handleToolboxItemResize = function () {
+      const menu = ws.getFlyout();
+      menu.autoClose = true;
+      try { place.call(this); } finally { menu.autoClose = !BlockMenu.stay; }
+    };
     let width = 0;
     Object.defineProperty(ws.getFlyout(), 'width_', {
       get: () => (BlockMenu.stay ? Math.min(width, Math.max(160, ($('#blockly').clientWidth - ws.getToolbox().getWidth()) / 2)) : width),
