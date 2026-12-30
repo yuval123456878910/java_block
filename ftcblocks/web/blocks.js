@@ -436,26 +436,8 @@ function patchStack(space, first, was, is) {
 
 // ---------------------------------------------------------------- holding a block over others
 
-/** Blockly opens a gap where the held block would land, so the blocks around it grow and shrink all the time. Here that place only lights up. */
-{
-  const preview = Blockly.registry.getClass(Blockly.registry.Type.CONNECTION_PREVIEWER, 'default').prototype;
-  const hide = preview.hidePreview;
-  preview.hidePreview = function () {
-    this.shorten?.();
-    hide.call(this);
-  };
-  preview.previewConnection = function (held, place) {
-    if (this.staticConn === place && this.draggedConn === held) return;
-    this.hidePreview();
-    place.highlight();
-    const mark = place.findHighlightSvg(), commands = [Blockly.ConnectionType.NEXT_STATEMENT, Blockly.ConnectionType.PREVIOUS_STATEMENT];
-    if (mark && commands.includes(place.type)) {   // between commands: a line, not only the notch
-      const notch = mark.getAttribute('d');
-      mark.setAttribute('d', notch + ' h 150');
-      mark.classList.add('landing');
-      this.shorten = () => { mark.setAttribute('d', notch); mark.classList.remove('landing'); this.shorten = null; };
-    }
-    this.draggedConn = held;
-    this.staticConn = place;
-  };
-}
+// As in Scratch: a gray block shows where a command will land, and a value only gets an outline around its slot.
+// The reach is like Scratch's too. With Blockly's shorter one the gap closes and opens again on the way from one place to the next.
+const reach = (renderer) => Object.assign(Blockly.config, renderer === 'zelos' ? {snapRadius: 48, connectingSnapRadius: 68} : {snapRadius: 34, connectingSnapRadius: 48});   // its blocks are smaller
+Blockly.registry.getClass(Blockly.registry.Type.CONNECTION_PREVIEWER, 'default').prototype.shouldUseMarkerPreview = (held, place) =>
+  [Blockly.ConnectionType.NEXT_STATEMENT, Blockly.ConnectionType.PREVIOUS_STATEMENT].includes(place.type);

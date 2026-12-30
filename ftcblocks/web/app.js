@@ -810,6 +810,7 @@ function setUp() {
     fontStyle: {family: theme().font || '"Segoe UI", "Noto Sans", sans-serif', size: theme().size || 10.5, weight: 'normal'},
     componentStyles: {scrollbarColour: '#b4c3d6', scrollbarOpacity: .9, insertionMarkerColour: '#000', insertionMarkerOpacity: .25},
   });
+  reach(theme().renderer);
   ws = Blockly.inject('blockly', {
     toolbox: {kind: 'categoryToolbox', contents: [{kind: 'category', name: ' ', contents: []}]},
     media: 'vendor/blockly/media/', theme: look, renderer: theme().renderer || 'geras', sounds: false, trashcan: true, comments: true,
