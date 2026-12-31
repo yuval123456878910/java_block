@@ -16,7 +16,7 @@ from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ai, asks, combine, complete, config, convert, gemini, git, join, refactor, robotlog, share, specs, terminal, testing, update
+from . import ai, asks, combine, complete, config, convert, explain, gemini, git, join, refactor, robotlog, share, specs, terminal, testing, update
 from .project import CUSTOM_FILE, HOME, TESTS_FILE, Project, ProjectError, custom_spec, scan_configs, stamp, write_atomic
 
 WEB = Path(__file__).parent / "web"
@@ -511,6 +511,9 @@ class App:
         p = self._need()
         texts = {k: v for k, v in p.texts().items() if k != path}
         return complete.suggest(text, int(offset), self.files.all(texts), not p.regular)
+
+    def api_explain(self, block):
+        return explain.explain(block, self.registry)
 
     def api_locate(self, text, line):
         """The way to the block of a line."""
