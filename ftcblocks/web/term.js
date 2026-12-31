@@ -133,6 +133,7 @@ const makeTerminal = (which, tab, name, about, open = () => Ai.open(tab)) => ({
       status(e.message, true);
     }
     this.running = false;
+    if (which === 'gradle' && Tools.task === 'robot') RobotLog.start().catch(() => {});   // from now on, tell when the new code has an error
     // What it said last stays readable, for example why it could not start.
     const full = this.x.buffer.active.type === 'alternate';   // leaving a full screen that is not there would write over the last lines
     this.x.write(`${full ? '\x1b[?1049l' : ''}\x1b[?25l\r\n\x1b[90m[${this.installing ? 'The installer' : name} has ended]\x1b[0m\r\n`);

@@ -253,8 +253,11 @@ def adb(folder):
     return str(own) if own and own.is_file() else shutil.which("adb")
 
 
-def gradle(project, task, rows, cols):
-    """task: build, robot (compile, install and start), clean, connect (to the robot, over Wi-Fi), or the words the user typed after gradlew."""
+def gradle(project, task, rows, cols, sent=None):
+    """task: build, robot (compile, install and start), clean, connect (to the robot, over Wi-Fi), or the words the user typed after gradlew.
+
+    sent: where deploy.py notes the code that went to the robot.
+    """
     folder = gradle_folder(project.root)
     if not folder:
         raise ProjectError("This project has no Gradle (gradlew). Open the whole FtcRobotController folder.")
@@ -273,7 +276,7 @@ def gradle(project, task, rows, cols):
         words = task.split()
         if not words or not all(re.fullmatch(r"[\w:.,/=-]+", w) for w in words):
             raise ProjectError("Write the names of Gradle tasks, for example: tasks --all")
-    more, java, sdk = {}, testing.find_java(), android_sdk(folder)
+    more, java, sdk = dict(FTCBLOCKS_SENT=str(sent)) if sent else {}, testing.find_java(), android_sdk(folder)
     if java and not os.environ.get("JAVA_HOME"):
         more["JAVA_HOME"] = str(java.parent)
     if sdk and not os.environ.get("ANDROID_HOME"):

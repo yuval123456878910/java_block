@@ -107,7 +107,7 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 #java { flex: 1; min-height: 0; }
 #java .CodeMirror { height: 100%; font: calc(var(--size-text) * 1px)/1.5 Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; }
 .line-changed { background: #fff3bf; }
-.line-error { background: #ffe3e3; }
+.line-error, .line-robot { background: #ffe3e3; }
 
 /* palette tabs */
 #palette-tabs { display: flex; gap: 2px; padding: 5px 6px 0; background: var(--bar); border-bottom: 1px solid var(--line); }
@@ -327,3 +327,20 @@ html[data-guest] :is(.host, [data-do=open], [data-do=findConfigs], [data-do=assi
 #ask .minus { background: var(--minus); }
 #ask .at { color: var(--dim); }
 #ask .row { gap: 6px; }
+
+/* the log of the robot */
+.log-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 8px; }
+.log-bar button { min-width: 0; }
+#log-state { flex: 1; min-width: 160px; }
+#log-list { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0 8px 6px; background: var(--paper); border-top: 1px solid var(--line-soft); user-select: text; }
+#log-list > * { margin: 0; padding: 4px 0; border-bottom: 1px solid var(--line-soft); user-select: text; }
+#log-list p, #log-list p * { user-select: text; margin: 0; }
+#log-list .time { color: var(--dim); margin-right: 8px; font-variant-numeric: tabular-nums; }
+#log-list .error { border-left: 4px solid var(--bad); padding-left: 8px; }
+#log-list .error.before { opacity: .65; }
+#log-list .error .go { margin: 4px 8px 2px 0; }
+#log-list pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; font: 11.5px/1.45 Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; user-select: text; }
+#log-list details { margin-left: 14px; }
+#log-list summary { color: var(--dim); cursor: pointer; }
+#log-list .print { font-family: Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 12px; white-space: pre-wrap; }
+#log-list:not(.prints) .print { display: none; }

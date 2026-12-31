@@ -45,7 +45,7 @@ html[data-code] .cm-s-default .cm-meta { color: var(--c-meta); }
 html[data-code] .cm-s-default .cm-error, html[data-code] .CodeMirror span.CodeMirror-nonmatchingbracket { color: var(--c-red); }
 html[data-code] .CodeMirror span.CodeMirror-matchingbracket { color: var(--c-green); }
 html[data-code] .line-changed { background: color-mix(in srgb, var(--c-yellow) 20%, var(--c-bg)); }
-html[data-code] .line-error { background: color-mix(in srgb, var(--c-red) 25%, var(--c-bg)); }
+html[data-code] :is(.line-error, .line-robot) { background: color-mix(in srgb, var(--c-red) 25%, var(--c-bg)); }
 html[data-code=synthwave] .cm-s-default :is(.cm-keyword, .cm-def) { text-shadow: 0 0 7px currentColor; }
 
 /* the block menu */

@@ -772,6 +772,7 @@ const COMMANDS = {
   codex: () => Ai.open('codex'),
   agy: () => Ai.open('agy'),
   gemini: () => Ai.open('gemini'),
+  robotLog: () => Tools.open('log'),
   terminal: () => ($('#tools').hidden || Tools.tab !== 'shell' ? Tools.open('shell') : Tools.close()),
   build: () => Tools.gradle('build'),
   robot: () => Tools.gradle('robot'),
@@ -957,6 +958,7 @@ guard(async () => {
   if (!GUEST) {
     await Ai.resume();
     for (const t of Tools.all) if (await t.resume()) break;
+    await RobotLog.follow(true);
   }
   await openAgain();
 });

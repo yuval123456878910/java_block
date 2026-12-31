@@ -38,4 +38,4 @@
 .dark .CodeMirror span.CodeMirror-matchingbracket { color: #7ee787; }
 .dark .CodeMirror span.CodeMirror-nonmatchingbracket { color: #ff7b7b; }
 .dark .line-changed { background: #4a4220; }
-.dark .line-error { background: #54282c; }
+.dark :is(.line-error, .line-robot) { background: #54282c; }

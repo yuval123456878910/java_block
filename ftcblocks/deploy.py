@@ -3,6 +3,7 @@
 The code is built before the robot is looked for: Gradle may need the internet, and on the Wi-Fi of a Control Hub there is none.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -46,6 +47,11 @@ def has_app(adb, serial):
     return "package:" in run(adb, "-s", serial, "shell", "pm", "path", APP)
 
 
+def installed(adb, serial):
+    """When the app was put on the robot, by the robot's own clock: 2026-01-31 12:00:00. Empty if it does not say."""
+    return next((line.split("=", 1)[1].strip() for line in run(adb, "-s", serial, "shell", "dumpsys", "package", APP).splitlines() if "lastUpdateTime=" in line), "")
+
+
 def find(adb):
     """The robot's serial number. Asks until there is one."""
     while True:
@@ -86,6 +92,15 @@ def deploy(adb, module, gradlew):
     if subprocess.call([*gradlew, module + ":installDebug"], env=dict(os.environ, ANDROID_SERIAL=serial)):
         raise Failed("The code compiled, but it was not installed. If it says INSTALL_FAILED_UPDATE_INCOMPATIBLE, the robot has an app from another computer: "
                      "uninstall the FTC Robot Controller app from the robot first.")
+    sent = os.environ.get("FTCBLOCKS_SENT")
+    if sent:   # the code that is on the robot now, so that the robot log finds the right lines later
+        try:
+            with open(sent + ".new", encoding="utf-8") as f:
+                files = json.load(f)
+            with open(sent, "w", encoding="utf-8") as f:
+                json.dump(dict(installed=installed(adb, serial), files=files), f)
+        except (OSError, ValueError):
+            pass
     step("Starting the robot app")
     out = run(adb, "-s", serial, "shell", "am", "start", "-n", START, timeout=30)
     if not out or "Error" in out or "error:" in out:

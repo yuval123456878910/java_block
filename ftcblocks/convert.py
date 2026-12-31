@@ -477,6 +477,7 @@ class Converter:
             if steps:
                 self.unit = " " * max(steps, key=steps.count)
         self.types, self.ensuring = {}, False
+        self.lines = False   # for locate(): note the first and last line of each statement
         self._scan(self.root)
 
     def _scan(self, root):
@@ -558,6 +559,8 @@ class Converter:
                 continue
             b = build(node)
             b["data"].update(pre=gap, i=self.indent(s))
+            if self.lines:
+                b["lines"] = self.b.count(b"\n", 0, s) + 1, self.b.count(b"\n", 0, e) + 1
             out.append(b)
             at = e
         return out, self.src(at, end)
@@ -1384,6 +1387,28 @@ def java_to_blocks(text, registry):
     if errors or conv.root.has_error:
         return None, errors or [dict(line=1, message="syntax error")]
     return _pack(conv.file()), []
+
+
+def locate(text, line, registry):
+    """The way from the file block to the smallest statement on a line: [[name of the input, how many blocks down], ...]. None if there is none."""
+    conv = Converter(text, registry)
+    if conv.root.has_error:
+        return None
+    conv.lines = True
+    top = conv.file()
+
+    def way(b):
+        for name, i in b.get("inputs", {}).items():
+            kids = i["block"] if isinstance(i["block"], list) else [i["block"]]
+            for n, kid in enumerate(kids):
+                a, z = kid.get("lines", (0, 1 << 30))
+                if a <= line <= z:
+                    deeper = way(kid)
+                    if deeper is not None or "lines" in kid:
+                        return [[name, n], *(deeper or [])]
+        return None
+
+    return way(top)
 
 
 def blocks_to_java(block, registry):

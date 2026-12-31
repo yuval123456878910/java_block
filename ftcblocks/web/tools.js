@@ -6,7 +6,7 @@ const Gradle = makeTerminal('gradle', 'gradle', 'Gradle', 'Builds your code, as 
 
 const Tools = {
   tab: 'shell',
-  all: [Shell, Gradle],
+  all: [Shell, Gradle, RobotLog],
 
   build() {
     const tab = (t) => el('button', {role: 'tab', id: 'tools-tab-' + t.tab, 'aria-controls': 'tools-' + t.tab, onclick: () => guard(() => this.open(t.tab))}, t.name);
@@ -17,11 +17,13 @@ const Tools = {
     Gradle.intro.append(this.missing);
     this.bar = el('div', {className: 'tools-bar'}, button('Compile to robot', () => this.gradle('robot'), 'Compiles the code, puts it on the robot and restarts the robot app'), button('Only compile', () => this.gradle('build'), 'Checks that the code compiles'),
       button('Connect over Wi-Fi', () => this.gradle('connect'), 'This computer has to be on the Wi-Fi of the Control Hub'), button('Clean', () => this.gradle('clean')), button('Other task…', () => this.other()));
-    this.stop = button('Stop', () => api('term_stop', {which: this.tab}), 'Ends what is running');
+    this.stop = button('Stop', () => (this.tab === 'log' ? RobotLog.stop() : api('term_stop', {which: this.tab})), 'Ends what is running');
     $('#tools').replaceChildren(el('div', {id: 'tools-split', className: 'edge', role: 'separator', 'aria-label': 'Resize the terminal'}),
       el('div', {className: 'pane-tools', role: 'tablist'}, this.all.map(tab), el('span', {className: 'gap'}), this.stop, el('button', {'aria-label': 'Close the terminal pane', title: 'Close', onclick: () => this.close()}, '✕')),
       el('div', {id: 'tools-shell', className: 'ai-term', role: 'tabpanel', 'aria-labelledby': 'tools-tab-shell'}, shell),
-      el('div', {id: 'tools-gradle', className: 'ai-term', role: 'tabpanel', 'aria-labelledby': 'tools-tab-gradle', hidden: true}, this.bar, gradle));
+      el('div', {id: 'tools-gradle', className: 'ai-term', role: 'tabpanel', 'aria-labelledby': 'tools-tab-gradle', hidden: true}, this.bar, gradle),
+      el('div', {id: 'tools-log', className: 'ai-term', role: 'tabpanel', 'aria-labelledby': 'tools-tab-log', hidden: true}, RobotLog.build()));
+    RobotLog.count();
     Sizes.edge($('#tools-split'), 'tools', (x, box, y) => box.bottom - y);
   },
 
@@ -40,6 +42,7 @@ const Tools = {
   async open(tab) {
     needProject();
     this.show(tab);
+    if (tab === 'log') return RobotLog.start();
     if (tab === 'shell') return Shell.running ? Shell.focus() : Shell.start();
     const {found} = await api('term_info', {which: 'gradle'});
     this.missing.hidden = found;
@@ -62,6 +65,7 @@ const Tools = {
     if (!this.missing.hidden) return;
     if (Gradle.running) throw new Error('Gradle is still busy. Wait for it, or press Stop.');
     if (S_.path) await settle();   // build what is on the screen
+    this.task = task;
     await Gradle.start(false, {task});
     if (task === 'robot') Gradle.focus();   // it may ask something
     status({build: 'Building…', robot: 'Compiling for the robot…', connect: 'Connecting to the robot…'}[task] || 'Gradle is running…');

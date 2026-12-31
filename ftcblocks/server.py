@@ -1,5 +1,6 @@
 """Local web server behind the window.  Listens on this computer only, unless the user shares the project (share.py)."""
 
+import hashlib
 import json
 import mimetypes
 import os
@@ -14,12 +15,12 @@ from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ai, asks, combine, config, convert, gemini, refactor, share, specs, terminal, testing
+from . import ai, asks, combine, config, convert, gemini, refactor, robotlog, share, specs, terminal, testing
 from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, scan_configs, stamp, write_atomic
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
-UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "hook"}   # these wait for something, so must not hold the lock
+UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "hook", "log_poll"}   # these wait for something, so must not hold the lock
 
 PALETTES = ("tokyo", "catppuccin", "dracula", "monokai", "synthwave")   # themes whose colours can also be used for only the code or the block menu; see web/palettes.css
 DARK_THEMES = ("ps1", *PALETTES)   # always dark
@@ -36,6 +37,7 @@ class App:
     def __init__(self):
         self.project = None
         self.registry = convert.Registry()
+        self.log = None   # of the robot
         self.chats, self.terms = {}, {}   # by the name of the assistant: claude or gemini; claude, codex or agy
         self.pick_folder = None   # set by the native window
         self.lock = threading.RLock()
@@ -571,11 +573,75 @@ class App:
         if which in ("shell", "gradle"):
             if not (term and term.running):
                 root = self._need().root
-                self.terms[which] = terminal.shell(root, rows, cols) if which == "shell" else terminal.gradle(self.project, task, rows, cols)
+                self.terms[which] = terminal.shell(root, rows, cols) if which == "shell" else self._gradle(task, rows, cols)
         elif not (term and term.running):
             self.terms[which] = terminal.install(which, rows, cols) if install else self._start(which, rows, cols)
             skill = None if install else terminal.add_skill(which, self.project.root)
         return dict(skill=skill)
+
+    def _sent(self):
+        """Where the code that is on the robot is kept, to find the lines of its errors."""
+        return HOME / "sent" / (hashlib.sha1(str(self.project.root).encode()).hexdigest()[:16] + ".json")
+
+    def _gradle(self, task, rows, cols):
+        if task != "robot":
+            return terminal.gradle(self.project, task, rows, cols)
+        sent = self._sent()
+        write_atomic(sent.with_name(sent.name + ".new"), json.dumps(self.project.texts()).encode())
+        return terminal.gradle(self.project, task, rows, cols, sent)
+
+    # ---- the log of the robot
+
+    def api_log_start(self):
+        project = self._need()
+        if self.log and self.log.running:
+            return {}
+        adb = terminal.adb(terminal.gradle_folder(project.root) or project.root)
+        if not adb:
+            raise ProjectError("adb, which talks to the robot, was not found. It comes with Android Studio (Settings > Android SDK > Platform-Tools).")
+
+        def where(cls, file, line):   # org.firstinspires.ftc.teamcode.Auto$1, Auto.java
+            folder = cls.split("$")[0].split(".")[:-1]
+            p = project.java_dir.joinpath(*folder, file)
+            return project.rel(p) if file.endswith(".java") and line and p.is_file() else None
+
+        def explain(kind, text, crash):
+            configs = {}
+            if "hardware device" in text:
+                for d in project.devices():
+                    configs.setdefault(d["name"], []).append(d["config"])
+            return robotlog.explain(kind, text, configs, crash)
+
+        self.log = robotlog.RobotLog(adb, where, explain)
+        return {}
+
+    def api_log_poll(self, after=0, known=""):
+        log = self.log
+        return log.poll(after, known) if log else dict(events=[], next=0, state="stopped", robot="", robots=[], known="", running=False)
+
+    def api_log_choose(self, serial):
+        if self.log:
+            self.log.choose(serial)
+        return {}
+
+    def api_log_stop(self):
+        if self.log:
+            self.log.stop()
+        return {}
+
+    def api_log_place(self, path, line):
+        """Where a line of the code on the robot is in the file now. same: whether it is still that line; None if nobody knows."""
+        now, sent = self._need().texts().get(path), None
+        if now is None:
+            raise ProjectError(f"{path} does not exist any more.")
+        try:
+            got = json.loads(self._sent().read_text("utf-8"))
+            if got["installed"] and self.log and got["installed"] == self.log.installed:   # otherwise something else put another version there
+                sent = got["files"].get(path)
+        except (OSError, ValueError, KeyError):
+            pass
+        line, same = robotlog.moved(sent, now, line) if sent is not None else (min(line, now.count("\n") + 1), None)
+        return dict(line=line, same=same, way=convert.locate(now, line, self.registry))
 
     def _start(self, which, rows, cols):
         ask = which == "claude" and self.address
@@ -606,6 +672,8 @@ class App:
 
     def api_term_close(self):
         """Another project: the programs end, but an installation goes on."""
+        self.api_log_stop()
+        self.log = None
         for which, term in list(self.terms.items()):
             if not (term.installing and term.running):
                 term.close()

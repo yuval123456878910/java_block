@@ -45,6 +45,10 @@ browser instead. `--browser` does the same anywhere.
 - **Gradle:** if the project has it (every FtcRobotController project does), **▶ Compile to robot** saves and compiles the code, finds the robot
   (USB cable, or the Wi-Fi of a Control Hub), installs it and restarts the robot app, so do not press it while the robot moves. The **Run** menu can
   also only compile, connect, clean, or run another task. It needs Android Studio's Android SDK on this computer.
+- **Robot log:** the third tab at the bottom (**Run > Robot log**) reads the log of the robot over the same USB cable or Wi-Fi. When your code
+  stops with an error on the robot, it says in simple words what is wrong, and **Show** jumps to the line and its block. It also shows which OpMode
+  ran and what the code prints with `System.out.println`. Errors from before you connected are read too. After **Compile to robot** it runs by itself,
+  and it warns if you changed the line since. Telemetry stays on the Driver Station, and so does the message about a loop that the robot could still stop by itself.
 - **Working together (experimental):** **View > Settings > Experimental > Share this project over Wi-Fi** shows an address and a code.
   Others on the same Wi-Fi open the address in a browser, and everybody edits the same code at the same time. See below.
 - **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group.
@@ -150,6 +154,7 @@ which may use it to improve its products when the key is used for free. Nothing 
 | `ftcblocks/skill/SKILL.md`, `ftcblocks/check.py`, `ftcblocks/check_blocks.py` | The skill that teaches agents to make blocks, and the check they run |
 | `ftcblocks/terminal.py` | The terminal that runs the user's own Claude Code, Codex or Antigravity, and installs the last two |
 | `ftcblocks/deploy.py` | Compile to robot: compiles, finds the robot, installs and starts the app |
+| `ftcblocks/robotlog.py` | The robot log: reads it with adb, finds the errors of your code and explains them |
 | `ftcblocks/share.py` | Sharing over Wi-Fi: joining, what guests may do, putting two people's changes together |
 | `ftcblocks/asks.py`, `ftcblocks/ask_edit.py` | Asking before an AI changes an open file, and the hook that Claude Code runs |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |

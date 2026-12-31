@@ -1,13 +1,14 @@
 """Compile to robot, with stand-ins for Gradle and adb."""
 
 import base64
+import json
 import os
 import time
 
 import pytest
 from test_project import demo   # noqa: F401
 
-from ftcblocks import terminal
+from ftcblocks import server, terminal
 from ftcblocks.project import Project
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="needs a Unix terminal")
@@ -20,6 +21,7 @@ case "$*" in
   connect*) [ -f hub ] && cat hub > devices; echo ok;;
   *"pm path"*) grep -q "$2" robots && echo package:/x.apk;;
   *"am start"*) cat started;;
+  *"dumpsys package"*) echo "    lastUpdateTime=2026-12-31 08:00:00";;
 esac
 exit 0
 """
@@ -126,3 +128,21 @@ def test_failed_install_and_start(bench):
     bench.start()
     out = bench.ended()
     assert "did not start" in out and "Done" not in out
+
+
+def test_remembers_the_code_on_the_robot(bench, tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "HOME", tmp_path / "home")
+    app = server.App()
+    app.api_open(str(bench.demo))
+    bench.set(devices=HUB, fail=":TeamCode:installDebug")
+
+    def go():
+        app.api_term_open("gradle", 40, 300, task="robot")
+        bench.term = app.terms["gradle"]
+        bench.ended()
+
+    go()
+    assert not app._sent().exists()   # it was not installed
+    bench.set(fail="")
+    go()
+    assert json.loads(app._sent().read_text("utf-8")) == dict(installed="2026-12-31 08:00:00", files=app.project.texts())
