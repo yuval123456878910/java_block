@@ -78,7 +78,8 @@ const Ai = {
     const tab = (id, name) => el('button', {role: 'tab', id: 'ai-tab-' + id, 'aria-controls': 'ai-' + id, onclick: () => guard(() => this.open(id))}, name);
     $('#ai').replaceChildren(
       el('h2', {}, 'AI'),
-      el('div', {className: 'pane-tools', role: 'tablist'}, AiTerms().map((t) => tab(t.tab, t.name)), tab('chat', 'Claude chat'), tab('gemini', 'Gemini')),
+      el('div', {className: 'pane-tools', role: 'tablist'}, AiTerms().map((t) => tab(t.tab, t.name)), tab('chat', 'Claude chat'), tab('gemini', 'Gemini'),
+        GUEST ? el('button', {onclick: () => Share.aboutAi()}, 'Claude Code…') : null),
       ...AiTerms().map((t) => el('div', {id: 'ai-' + t.tab, className: 'ai-term', role: 'tabpanel', 'aria-labelledby': 'ai-tab-' + t.tab, hidden: true}, t.build())),
       el('div', {id: 'ai-chat', role: 'tabpanel', 'aria-labelledby': 'ai-tab-chat', hidden: true},
       el('div', {id: 'ai-log', className: 'has-scrollbar', role: 'log'}),

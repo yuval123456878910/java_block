@@ -127,6 +127,17 @@ public class {name} {
 public class {name} {
 }
 """),
+    "interface": ("Interface", """package {package};
+
+public interface {name} {
+}
+"""),
+    "enum": ("Enum (a list of names)", """package {package};
+
+public enum {name} {
+    FIRST, SECOND
+}
+"""),
 }
 
 
@@ -202,7 +213,8 @@ def scan_configs(folder, seconds=20, most=300):
 
 
 class Project:
-    def __init__(self, path):
+    def __init__(self, path, base=None):
+        """base: where the Java is, for the copy of a shared project, which is still empty."""
         root = Path(path).expanduser().resolve()
         if not root.is_dir():
             raise ProjectError(f"“{path}” is not a folder.")
@@ -214,16 +226,23 @@ class Project:
         self.root = root
         self.backed_up = set()
         self.known = {}     # file -> stamp of the version that this app wrote or has seen; another one came from another program
+        self.wrote = {}     # file -> stamp of the last version that this app wrote itself
+        self.marks = {}     # what stamps() found in each file
         self.scanned = {}   # what hardware() found in each file
         self.module = next((m for m in (root / "TeamCode", root) if (m / "src/main/java").is_dir()), None)
         self.xml_dir = (self.module or root) / "src/main/res/xml"
         self.java_dir = self.module / "src/main/java" if self.module else root
         if not self.module and (root / "src").is_dir() and all(p.is_relative_to(root / "src") for p in self.java_files()):
             self.java_dir = root / "src"   # packages start there
-        if not self.java_files():
+        if base:
+            self.java_dir = root / base
+        elif not self.java_files():
             if self.module is None:
                 raise ProjectError("No Java files here. Open the FtcRobotController folder, or its TeamCode folder. For regular Java, use File > New Java project.")
-        self.regular = not self._is_ftc()
+        self.set_regular(not self._is_ftc())
+
+    def set_regular(self, on):
+        self.regular = on
         self.kinds = NEW_JAVA_FILES if self.regular else NEW_FILES
 
     @classmethod
@@ -346,7 +365,7 @@ class Project:
             if old is not None and (p not in self.backed_up or expected == "force"):
                 self._backup(p, old)
             write_atomic(p, data)
-        self.known[rel] = stamp(data)
+        self.known[rel] = self.wrote[rel] = stamp(data)
         return stamp(data)
 
     def _backup(self, p, data):
@@ -390,6 +409,49 @@ class Project:
         self._backup(p, p.read_bytes())
         p.unlink()
         self.backed_up.discard(p)
+
+    # ---- keeping the copy of somebody who joined in step (join.py)
+
+    def for_sync(self, rel):
+        """The file, if it is one that is shared: a Java file, a robot configuration, the own blocks or the tests. It need not exist yet."""
+        if rel in (CUSTOM_FILE, TESTS_FILE):
+            return self.root / rel
+        p = self.path(rel)
+        if p.exists():
+            return self._listed(rel)
+        if p.suffix.lower() == ".xml":
+            good = p.parent == self.xml_dir.resolve() and re.fullmatch(r"[a-z][a-z0-9_]*\.xml", p.name)
+        else:
+            inside = p.is_relative_to(self.java_dir.resolve()) and p.relative_to(self.java_dir.resolve()).parts
+            good = inside and p.suffix == ".java" and not any(x in SKIP or x.startswith(".") for x in inside)
+        if not good:
+            raise ProjectError("That file is not part of this project.")
+        return p
+
+    def shared_files(self):
+        """({file: stamp}, files that are there but cannot be used at the moment)"""
+        out, listed = {}, [*self.java_files(), *self.configs(), *(self.root / x for x in (CUSTOM_FILE, TESTS_FILE))]
+        for p in listed:
+            try:
+                st = p.stat()
+                seen = self.marks.get(p)
+                if not seen or seen[0] != (st.st_mtime_ns, st.st_size):
+                    seen = self.marks[p] = (st.st_mtime_ns, st.st_size), stamp(p.read_bytes())
+                out[self.rel(p)] = seen[1]
+            except OSError:   # it does not exist, or was removed at this moment
+                pass
+        rest = [self.rel(p) for p in self.xml_dir.glob("*.xml")] if self.xml_dir.is_dir() else []
+        return out, [r for r in rest if r not in out]
+
+    def sync_read(self, rel):
+        """(text, stamp), or (None, None) if there is no such file."""
+        try:
+            data = self.for_sync(rel).read_bytes()
+            return data.decode("utf-8-sig").replace("\r\n", "\n"), stamp(data)
+        except FileNotFoundError:
+            return None, None
+        except UnicodeDecodeError:
+            raise ProjectError(f"{rel} is not saved as UTF-8 text, so it cannot be shared.") from None
 
     # ---- configurations from elsewhere
 

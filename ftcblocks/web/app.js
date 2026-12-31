@@ -480,7 +480,7 @@ function drawTree() {
     return el('li', {}, el('details', {
       open: !Folders.closed.has(path),
       ontoggle: (e) => { Folders.closed[e.target.open ? 'delete' : 'add'](path); },
-    }, el('summary', {title: path || p.root}, label.replaceAll('/', '/\u200b')), inside(node, path)));
+    }, el('summary', {title: path || p.root, 'data-dir': path}, label.replaceAll('/', '/\u200b')), inside(node, path)));
   };
   box.replaceChildren(el('ul', {className: 'folder-tree'}, folder(p.name, folderTree([...p.java, ...p.configs]), '')));
   box.scrollTop = top;
@@ -620,21 +620,23 @@ function needProject() {
   if (!S_.project) throw new Error('Open a project first.');
 }
 
-async function newFile(kind) {
+/** pkg: the package to suggest */
+async function newFile(kind, pkg0) {
   needProject();
   await settle();
   const config = kind === 'config';
   const type = el('select', {}, Object.entries(S_.project.kinds).map(([k, v]) => el('option', {value: k}, v)));
   const name = el('input', {type: 'text', spellcheck: false, value: config ? 'robot' : S_.project.regular ? 'MyClass' : 'MyOpMode'});
-  const pkg = el('select', {}, S_.project.packages.map((p) => el('option', {value: p, selected: p === 'org.firstinspires.ftc.teamcode'}, p || '(none)')));
+  const pkg = el('input', {type: 'text', spellcheck: false, list: 'packages', value: pkg0 ?? (S_.project.regular ? '' : 'org.firstinspires.ftc.teamcode')});
   const error = el('p', {className: 'bad wide', hidden: true});
   const got = await dialog(config ? 'New robot configuration' : 'New Java file', el('div', {className: 'form'},
     config ? null : [el('label', {}, 'Kind'), type],
     el('label', {}, 'Name'), name,
-    config ? null : [el('label', {}, 'Package'), pkg], error),
+    config ? null : [el('label', {}, 'Package'), pkg, el('datalist', {id: 'packages'}, S_.project.packages.map((p) => el('option', {value: p}))),
+      el('p', {className: 'hint wide'}, `The package is the folder. Write a new one, such as ${S_.project.regular ? 'shapes' : 'org.firstinspires.ftc.teamcode.shooter'}, to make a new folder.`)], error),
   [['Create', async () => {
     try {
-      return await api('create', {kind: config ? 'config' : type.value, name: name.value.trim(), package: pkg.value});
+      return await api('create', {kind: config ? 'config' : type.value, name: name.value.trim(), package: pkg.value.trim()});
     } catch (e) {
       error.hidden = false;
       error.textContent = e.message;
@@ -745,7 +747,7 @@ function drawWelcome() {
     el('p', {}, p ? 'Choose a file on the left, or start a new one.' : 'For an FTC robot, open the FtcRobotController folder you use in Android Studio. For regular Java, without a robot, make a new Java project or open a folder with Java files. Everything you build with blocks is written to your Java files as you go.'),
     el('div', {className: 'links'}, p
       ? [el('button', {onclick: () => run('new')}, 'New Java file…'), el('button', {className: 'ftc', onclick: () => run('newConfig')}, 'New robot configuration…')]
-      : [el('button', {onclick: () => run('open')}, 'Open project…'), el('button', {onclick: () => run('newJava')}, 'New Java project (no robot)…'), el('button', {onclick: () => run('joinFriend')}, 'Join a friend’s project…')]),
+      : [el('button', {onclick: () => run('open')}, 'Open project…'), el('button', {onclick: () => run('newJava')}, 'New Java project (no robot)…'), el('button', {onclick: () => run('joinFriend')}, 'Join a friend’s project…'), el('button', {onclick: () => run('joinProject')}, 'Join with my own AI…')]),
     !p && S_.info.recent.length ? el('div', {className: 'recent'}, el('h2', {}, 'Recent projects'),
       S_.info.recent.map((r) => el('button', {onclick: () => guard(() => openProject(r))}, r))) : null].filter(Boolean));
 }
@@ -801,6 +803,7 @@ const COMMANDS = {
   viewBlocks: () => layout('only-blocks'),
   viewJava: () => layout('only-java'),
   combine: combineOpModes,
+  joinProject: () => Share.joinDialog(),
   assistant: () => Ai.toggle(),
   claudeCode: () => Ai.open('code'),
   codex: () => Ai.open('codex'),
@@ -861,7 +864,7 @@ const COMMANDS = {
 const showDark = () => { $('#dark-state').textContent = document.documentElement.classList.contains('dark') ? 'On' : 'Off'; };
 
 /** What only the host can do: it runs on the computer of the host, or changes which project is open there. */
-const HOST_ONLY = new Set(['newJava', 'joinFriend', 'runProgram', 'findConfigs', 'claudeCode', 'codex', 'agy', 'robotLog', 'terminal', 'robot', 'build', 'connect', 'clean', 'otherTask']);
+const HOST_ONLY = new Set(['newJava', 'joinFriend', 'joinProject', 'runProgram', 'findConfigs', 'claudeCode', 'codex', 'agy', 'robotLog', 'terminal', 'robot', 'build', 'connect', 'clean', 'otherTask']);
 
 const run = (name, ...args) => {
   if (GUEST && name === 'open') return status(FROM_APP ? 'This is a friend’s project. File > Leave this project brings you back to your own' : 'Only the person who shares this project can open another one');

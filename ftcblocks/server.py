@@ -16,12 +16,12 @@ from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ai, asks, combine, config, convert, gemini, refactor, robotlog, share, specs, terminal, testing
-from .project import HOME, Project, ProjectError, custom_spec, scan_configs, stamp, write_atomic
+from . import ai, asks, combine, config, convert, gemini, join, refactor, robotlog, share, specs, terminal, testing
+from .project import CUSTOM_FILE, HOME, TESTS_FILE, Project, ProjectError, custom_spec, scan_configs, stamp, write_atomic
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
-UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "join_friend", "hook", "log_poll"}   # these wait for something, so must not hold the lock
+UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "join_friend", "hook", "log_poll", "join_project", "leave", "ask_ai", "answer_ask"}   # these wait for something, so must not hold the lock
 
 PALETTES = ("tokyo", "catppuccin", "dracula", "monokai", "synthwave")   # themes whose colours can also be used for only the code or the block menu; see web/palettes.css
 DARK_THEMES = ("ps1", *PALETTES)   # always dark
@@ -43,6 +43,7 @@ class App:
         self.pick_folder = None   # set by the native window
         self.lock = threading.RLock()
         self.shared = None   # a share.Share while other people can join
+        self.joined = None   # a join.Joined while this is the copy of somebody else's project
         self.host = share.person("Host")
         self.saved_marks = 0
         self.asks = asks.Asks(lambda: [self.host, *(list(self.shared.guests.values()) if self.shared else [])])
@@ -136,12 +137,19 @@ class App:
         return self.api_open(Project.new_java(folder, name).root)
 
     def api_open(self, path):
-        self.project = Project(path)
+        project = Project(path)
+        self._recent(str(project.root))
+        return self._use(project)
+
+    def _use(self, project):
+        if self.joined:
+            self.joined.stop()
+            self.joined = None
+        self.project = project
         for chat in self.chats.values():
             chat.stop()
         self.chats.clear()
         self.api_term_close()
-        self._recent(str(self.project.root))
         self.texts.clear()
         for x in self.asks.everybody():
             x["working"].clear()
@@ -176,6 +184,8 @@ class App:
         with self.lock:
             if not on:
                 self._stop_sharing()
+            elif self.joined and not self.joined.ended:
+                raise ProjectError("This is the project of somebody else. Others can join it with the same address and code that you used.")
             elif not self.shared:
                 self._need()
                 if not self._can_share():
@@ -217,10 +227,79 @@ class App:
             self._notice(path)
         self.asks.settle(True)
         working = sorted(me["working"])
+        if self.joined:
+            return dict(version=None, asks=self.asks.for_person(me) + self.joined.asks, working=working, **self.joined.state())
         if not s:
             return dict(people=[], version=None, asks=self.asks.for_person(me), working=working)
         now = self.settings
         return dict(people=s.people(me), working=working, asks=self.asks.for_person(me), version=f"{self.project.root.name}|{hash(str(self.project.root))}|{now['rules']}|{now['common']}")
+
+    # ---- this app has joined the project of somebody else: join.py keeps a copy of it here
+
+    def api_join_project(self, address, code, name=""):
+        joined = join.connect(self, address, code, share.clean_name(name) or "Guest")   # without the lock: it waits for the other computer
+        with self.lock:
+            if self.shared:
+                self._stop_sharing()
+            got = self._use(joined.project)
+            self.joined = joined
+            joined.start()
+            return got
+
+    def api_leave(self):
+        """Stops keeping it in step; the copy stays open."""
+        if self.joined:
+            self.joined.stop("You left the shared project.")
+        return {}
+
+    # The next four are what join.py asks for on the computer of the host.
+
+    def api_sync(self):
+        p = self._need()
+        files, broken = p.shared_files()
+        for path in files:
+            if path in p.known:
+                self._notice(path)
+        return dict(name=p.root.name, base=p.rel(p.java_dir), regular=p.regular, files=files, held=broken + [f for f in files if self.asks.held(f)])
+
+    def api_sync_read(self, path):
+        text, st = self._need().sync_read(path)
+        return dict(text=text, stamp=st)
+
+    def api_sync_write(self, path, text, stamp):
+        """Saves (text None: deletes) a file, but only if it is still the version with this stamp; otherwise join.py puts the changes together first."""
+        p = self._need()
+        p.for_sync(path)
+        if path in p.known:
+            self._notice(path)
+        if self.asks.held(path) or p.sync_read(path)[1] != stamp:
+            return dict(conflict=True)
+        if path in (CUSTOM_FILE, TESTS_FILE):
+            try:
+                got = json.loads(text)
+                if path == TESTS_FILE:
+                    p.save_tests(got["tests"])
+                else:
+                    self.api_save_custom(got["blocks"])
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise ProjectError(f"{path} is damaged.") from None
+            return dict(conflict=False, stamp=None)   # written in the standard layout, so it has to be read again
+        if text is None:
+            if stamp:
+                p.delete(path)
+                self._move_marks({path: None})
+            return dict(conflict=False, stamp=None)
+        if path.endswith(".xml"):
+            config.loads(text)
+        return dict(conflict=False, stamp=p.write(path, text, stamp))
+
+    def api_ask_ai(self, who, path, before, after):
+        """An AI on the computer of somebody who joined wants to change a file: asks everybody else who has it open."""
+        me = self._me()
+        with self.lock:
+            self._need().for_sync(path)
+            q = self.asks.ask(f"{share.clean_name(who)} of {me['name']}", path, str(before), str(after), skip=[me])
+        return dict(by=None if not q or self.asks.wait(q) else q["by"] or "nobody")
 
     # ---- files marked as "I'm working on this file"
 
@@ -291,7 +370,11 @@ class App:
         return getattr(CALLER, "person", None) or self.host
 
     def api_answer_ask(self, id, accept, always=False):
-        self.asks.reply(id, self._me(), bool(accept), bool(always))
+        if self.joined and any(q["id"] == id for q in self.joined.asks):
+            self.joined.reply(id, bool(accept), bool(always))
+        else:
+            with self.lock:
+                self.asks.reply(id, self._me(), bool(accept), bool(always))
         return {}
 
     def api_hook(self, tool, given):
@@ -304,12 +387,13 @@ class App:
             except (ProjectError, OSError, KeyError, TypeError, AttributeError):
                 return {}
             after = asks.edited(before, tool, given)
-            here = self.asks.on(path)
-        if not here or after is None:
+            here, joined = self.asks.on(path), self.joined
+        if after is None or not here and not joined:
             return {}
         q = self.asks.ask("Claude Code", path, before, after)
-        if q and not self.asks.wait(q):
-            return dict(decision="deny", reason=f"Refused by {q['by']}, who is working on this file in FTC Blocks. Do not change it another way; ask the user what to do.")
+        by = q["by"] if q and not self.asks.wait(q) else joined.ask("Claude Code", path, before, after) if joined else None
+        if by:
+            return dict(decision="deny", reason=f"Refused by {by}, who is working on this file in FTC Blocks. Do not change it another way; ask the user what to do.")
         self.allowed[path] = time.monotonic() + 600
         # This computer's owner said yes, so Claude Code need not ask the same again. If only guests did, it still asks.
         return dict(decision="allow", reason="Allowed in FTC Blocks") if any(x is self.host for x in here) else {}
@@ -322,6 +406,13 @@ class App:
             waiting(", ".join(x["name"] for x in q["needs"]))
             if not self.asks.wait(q, stopped):
                 return q["by"] or "nobody"
+        if self.joined:
+            waiting("the others who have it open")
+            return self.joined.ask("The AI", path, before or "", after)
+
+    def running_ai(self):
+        """The name of an AI that runs in a terminal here."""
+        return next((terminal.PROGRAMS[k]["name"] for k, t in list(self.terms.items()) if k in terminal.PROGRAMS and t.running and not t.installing), None)
 
     def _notice(self, path):
         """Codex and Antigravity write without asking. If the file changed while somebody has it open, that person is asked now, and "no" takes it back."""
@@ -334,7 +425,7 @@ class App:
             return
         if self.allowed.pop(path, 0) > time.monotonic():
             return
-        who = next((terminal.PROGRAMS[k]["name"] for k, t in self.terms.items() if k in terminal.PROGRAMS and t.running and not t.installing), None)
+        who = self.running_ai()
         before = self.texts.get((path, old))
         if not who or before is None:
             return
@@ -527,7 +618,7 @@ class App:
         if path in self._need().known and stamp != "force":
             self._notice(path)
         st = self.project.write(path, text, stamp)
-        if st is None and (self.shared or self.asks.held(path)):
+        if st is None and (self.shared or self.joined or self.asks.held(path)):
             both = self._together(path, text, stamp)
             if both:
                 return both
@@ -624,6 +715,8 @@ class App:
         return HOME / "sent" / (hashlib.sha1(str(self.project.root).encode()).hexdigest()[:16] + ".json")
 
     def _gradle(self, task, rows, cols):
+        if self.joined:
+            raise ProjectError("The copy of a shared project has only the code, without Gradle. The person who shares it can compile it and put it on the robot.")
         if task != "robot":
             return terminal.gradle(self.project, task, rows, cols)
         sent = self._sent()

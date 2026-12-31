@@ -105,9 +105,25 @@ function fileMenu(e, path) {
     ...(path.endsWith('.java') ? [[Share.work.includes(path) ? '✓ I’m working on this file' : 'I’m working on this file', '', () => Share.toggleWork(path)]] : []),
     ['Copy path', '', () => toClipboard(S_.project.root.includes('\\') ? `${S_.project.root}\\${path.replaceAll('/', '\\')}` : `${S_.project.root}/${path}`)],
     null,
-    ['New Java file…', '', () => newFile('java')],
+    ['New Java file…', '', () => newFile('java', packageOf(dir))],
+    ...(S_.project.regular ? [] : [['New robot configuration…', '', () => newFile('config')]]),
     null,
     ['Delete…', 'Del', () => deleteFile(path)],
+  ]);
+}
+
+/** The package that a folder of the project stands for, or null if it is not a folder with Java. */
+function packageOf(dir) {
+  const base = S_.project.base;
+  return dir === base ? null : dir.startsWith(base + '/') ? dir.slice(base.length + 1).replaceAll('/', '.') : null;
+}
+
+function folderMenu(e, dir) {
+  const pkg = packageOf(dir);
+  Menu.open(e, [
+    ['New Java file here…', '', () => newFile('java', pkg)],
+    ['New Java file in a new folder…', '', () => newFile('java', (pkg ? pkg + '.' : S_.project.regular ? '' : 'org.firstinspires.ftc.teamcode.') + 'newfolder')],
+    ...(S_.project.regular ? [] : [['New robot configuration…', '', () => newFile('config')]]),
   ]);
 }
 
@@ -139,6 +155,8 @@ function onContextMenu(e) {
   if (t.closest('.term')) return terminalMenu(e);
   const file = t.closest('#tree [data-path]');
   if (file) return fileMenu(e, file.dataset.path);
+  const folder = t.closest('#tree summary');
+  if (folder) return folderMenu(e, folder.dataset.dir);
   if (t.matches('input:not([type=color], [type=checkbox]), textarea')) return textMenu(e, t);
   const text = String(getSelection());
   if (text && t.closest('#ai-log, #cfg-side pre')) return Menu.open(e, [['Copy', 'Ctrl+C', () => toClipboard(text)]]);
