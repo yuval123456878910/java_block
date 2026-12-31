@@ -43,6 +43,12 @@ CATEGORIES = {
     "arrays": ("Arrays & Objects", "#6A4FA3", "java"),
     "comments": ("Comments", "#8B8B6B", "java"),
     "raw": ("Raw Java", "#555555", "java"),
+    "common_print": ("Print", "#2E7D6B", "common"),   # the Common tab: only there when it is switched on in the settings
+    "common_text": ("Text", "#3A8A6E", "common"),
+    "common_lists": ("Lists", "#6A4FA3", "common"),
+    "common_maps": ("Maps", "#8A4F9E", "common"),
+    "common_numbers": ("Numbers", "#4457A8", "common"),
+    "common_time": ("Time", "#8A5A3C", "common"),
     "custom": ("My Blocks", "#C2406B", "custom"),
 }
 
@@ -258,6 +264,44 @@ _T = [
     ("java_math2", "math", "expr", "%F of %A and %B", "Math.$F($A, $B)",
      dict(F="opt:max>largest|min>smallest|hypot|atan2|pow>power", A="value=1", B="value=2"), ""),
     ("java_text_format", "text", "expr", "format %F with %A", "String.format($F, $A)", dict(F='value="%.2f"', A="value=0.5"), ""),
+    # ---- Common functions of Java
+    ("common_println", "common_print", "stmt", "print %A", "System.out.println($A);", dict(A='value="Hello"'),
+     "Writes a line to the log (Logcat in Android Studio). To show something on the Driver Station, use the Telemetry blocks."),
+    ("common_print", "common_print", "stmt", "print %A and stay on the line", "System.out.print($A);", dict(A='value="Hello"'), "Writes to the log without starting a new line."),
+    ("common_concat", "common_text", "expr", "join text %A and %B", "$A.concat($B)", dict(A='value="Hello "', B='value="robot"'),
+     "Puts two texts together. To join a text and a number, use +."),
+    ("common_find", "common_text", "expr", "find %B in %A", "$A.indexOf($B)", dict(A='value="robot"', B='value="bot"'),
+     "The place of the first match in a text or a list. The first place is 0, and -1 means that it is not there."),
+    ("common_contains", "common_text", "expr", "%A contains %B", "$A.contains($B)", dict(A='value="robot"', B='value="bot"'), "true if the text or list has it."),
+    ("common_equals", "common_text", "expr", "%A %F %B", "$A.$F($B)",
+     dict(A='value="red"', F="opt:equals>is the same as|equalsIgnoreCase>is the same as (any case)|startsWith>starts with|endsWith>ends with", B='value="red"'),
+     "Compares texts. Do not use = for that."),
+    ("common_length", "common_text", "expr", "length of text %A", "$A.length()", dict(A='value="robot"'), ""),
+    ("common_empty", "common_text", "expr", "%A is empty", "$A.isEmpty()", dict(A='value=""'), "For a text, a list or a map."),
+    ("common_replace", "common_text", "expr", "in %A replace %B by %C", "$A.replace($B, $C)", dict(A='value="robot"', B='value="r"', C='value="R"'), ""),
+    ("common_part", "common_text", "expr", "part of %A from %B up to (not including) %C", "$A.substring($B, $C)", dict(A='value="robot"', B="value=0", C="value=3"),
+     "The first letter is 0."),
+    ("common_case", "common_text", "expr", "%A %F", "$A.$F()",
+     dict(A='value="Robot"', F="opt:toUpperCase>in capitals|toLowerCase>in small letters|trim>without spaces around it"), ""),
+    ("common_split", "common_text", "expr", "split %A at %B", "$A.split($B)", dict(A='value="a,b"', B='value=","'), "Gives an array of texts."),
+    ("common_to_text", "common_text", "expr", "%A as text", "String.valueOf($A)", dict(A="value=1"), ""),
+    ("common_int", "common_text", "expr", "whole number in text %A", "Integer.parseInt($A)", dict(A='value="12"'), "Stops with an error if the text is not a whole number."),
+    ("common_double", "common_text", "expr", "number in text %A", "Double.parseDouble($A)", dict(A='value="0.5"'), "Stops with an error if the text is not a number."),
+    ("common_add", "common_lists", "stmt", "add %B to list %A", "$A.add($B);", dict(A="value=items", B='value="a"'), "At the end of the list."),
+    ("common_get", "common_lists", "expr", "item %B of %A", "$A.get($B)", dict(A="value=items", B="value=0"), "The first item of a list is 0."),
+    ("common_set", "common_lists", "stmt", "change item %B of list %A to %C", "$A.set($B, $C);", dict(A="value=items", B="value=0", C='value="b"'), ""),
+    ("common_remove", "common_lists", "stmt", "remove %B from %A", "$A.remove($B);", dict(A="value=items", B="value=0"),
+     "From a list: a whole number is the place, anything else is the item itself. From a map: the key."),
+    ("common_clear", "common_lists", "stmt", "remove everything from %A", "$A.clear();", dict(A="value=items"), ""),
+    ("common_size", "common_lists", "expr", "number of items in %A", "$A.size()", dict(A="value=items"), ""),
+    ("common_order", "common_lists", "stmt", "%F list %A", "Collections.$F($A);", dict(F="opt:sort|reverse|shuffle", A="value=items"), ""),
+    ("common_most", "common_lists", "expr", "%F in list %A", "Collections.$F($A)", dict(F="opt:max>largest|min>smallest", A="value=items"), ""),
+    ("common_put", "common_maps", "stmt", "in map %A put %B = %C", "$A.put($B, $C);", dict(A="value=scores", B='value="red"', C="value=1"), ""),
+    ("common_has", "common_maps", "expr", "map %A has %B", "$A.containsKey($B)", dict(A="value=scores", B='value="red"'), ""),
+    ("common_random", "common_numbers", "expr", "random number from 0 to 1", "Math.random()", {}, ""),
+    ("common_pick", "common_numbers", "expr", "random whole number from 0 up to (not including) %A", "(int) (Math.random() * $A)", dict(A="value=6"), ""),
+    ("common_now", "common_time", "expr", "%F", "System.$F()", dict(F="opt:currentTimeMillis>milliseconds now|nanoTime>nanoseconds now"),
+     "Subtract an earlier time to know how long something took."),
 ]
 
 # Blocks whose Java is handled in code (convert.py).  Shape "both" = in classes and methods.
@@ -435,6 +479,11 @@ PALETTE = {
                "@e values.length", "@e new MyClass()", "@e new double[] {1, 2}", "List<String> items = new ArrayList<>();",
                "items.add(\"a\");"],
     "comments": ["// comment", "/*\n * A longer note\n */"],
+    "common_print": ['System.out.println("Speed: " + power);'],
+    "common_text": ['@e "Speed: " + power'],
+    "common_lists": ["List<String> items = new ArrayList<>();", "for (String item : items) {\n}", '@e items.contains("a")', '@e items.indexOf("a")'],
+    "common_maps": ["Map<String, Integer> scores = new HashMap<>();", '@e scores.get("red")'],
+    "common_time": ["long start = System.currentTimeMillis();", "@e System.currentTimeMillis() - start"],
     "raw": ["int x = 0, y = 0;", "synchronized (this) {\n}", "@e (char) 65"],
 }
 
@@ -464,5 +513,6 @@ org.firstinspires.ftc.robotcore.external.navigation.Pose3D org.firstinspires.ftc
 org.firstinspires.ftc.vision.VisionPortal org.firstinspires.ftc.vision.apriltag.AprilTagDetection
 org.firstinspires.ftc.vision.apriltag.AprilTagProcessor
 java.util.function.DoubleUnaryOperator java.util.function.IntUnaryOperator java.util.function.LongUnaryOperator
-java.util.function.UnaryOperator java.util.ArrayList java.util.List java.util.Locale java.util.Map java.util.HashMap java.util.Arrays
+java.util.function.UnaryOperator java.util.ArrayList java.util.List java.util.Locale java.util.Map java.util.HashMap java.util.Arrays java.util.Collections java.util.Random
+java.util.Set java.util.HashSet
 """.split()}

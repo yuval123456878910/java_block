@@ -31,6 +31,10 @@ browser instead. `--browser` does the same anywhere.
   and new blocks appear by themselves.
   A block can be a command, a value, an annotation, or a part of a class: a field, a method or a whole class, with
   `public` / `private` / `static` as a choice.
+- **Common tab:** turn it on in **View > Settings > Blocks**. It has the functions people use most in Java: print, join, find, contains,
+  replace, lists, maps, random numbers and the time. The import a block needs is added by itself.
+- **Insert code:** press **Ctrl+K** (or **Edit > Insert code**), type or paste Java, and it goes into the file as blocks: below the
+  selected block, or at the end of a function. Whole functions go into the class.
 - **Tests:** choose **Edit > Tests**, or right-click a function that returns something. Say what goes in and what has to come out, and
   **Run all tests** checks it with real Java on your computer (Android Studio brings it). The tests are saved in `ftc-tests.json`.
   A function that uses motors or sensors cannot run without the robot, so put the calculation in a function of its own. The gamepads

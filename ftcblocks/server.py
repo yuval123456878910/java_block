@@ -36,7 +36,7 @@ class App:
 
     @property
     def settings(self):
-        """What the user chose: dark, stay (the block menu stays open), rules (experimental: the rules of own blocks are enforced), theme, sizes. Anything unknown in the file is left out."""
+        """What the user chose: dark, stay (the block menu stays open), rules (experimental: the rules of own blocks are enforced), common (the Common tab), theme, sizes. Anything unknown in the file is left out."""
         try:
             got = json.loads((HOME / "settings.json").read_text("utf-8"))
         except (OSError, ValueError):
@@ -46,7 +46,7 @@ class App:
     @staticmethod
     def _clean(got):
         sizes = got.get("sizes") if isinstance(got.get("sizes"), dict) else {}
-        return dict(dark=got.get("dark") is True, stay=got.get("stay") is True, rules=got.get("rules") is True, theme=got["theme"] if got.get("theme") in THEMES else THEMES[0],
+        return dict(dark=got.get("dark") is True, stay=got.get("stay") is True, rules=got.get("rules") is True, common=got.get("common") is True, theme=got["theme"] if got.get("theme") in THEMES else THEMES[0],
                     sizes={k: v for k, v in sizes.items() if k in SIZES and type(v) in (int, float) and 0 < v < 5000})
 
     @property
@@ -55,9 +55,9 @@ class App:
 
     def api_settings(self, **changes):
         write_atomic(HOME / "settings.json", json.dumps(self._clean({**self.settings, **changes})).encode())
-        if "rules" not in changes:
+        if not {"rules", "common"} & set(changes):
             return {}
-        self._reload_blocks()   # the Rules blocks come or go
+        self._reload_blocks()   # the Rules or Common blocks come or go
         return self.api_blocks()
 
     # ---- project
@@ -92,7 +92,7 @@ class App:
                     errors.append(f"One of your blocks could not be loaded: {e}")
         except ProjectError as e:
             errors.append(str(e))
-        self.registry = convert.Registry(custom, self.settings["rules"])
+        self.registry = convert.Registry(custom, self.settings["rules"], self.settings["common"])
         self.block_errors = errors + self.registry.errors
 
     def api_start(self):
@@ -151,11 +151,11 @@ class App:
             except (ValueError, IndexError, KeyError) as e:
                 self.block_errors.append(f"{spec['message']}: {e}")
         for cat, items in specs.PALETTE.items():
-            if cat == "rules" and not self.settings["rules"]:
+            if cat == "rules" and not self.settings["rules"] or cat.startswith("common_") and not self.settings["common"]:
                 continue
             done = [convert.snippet(j, reg) for j in items]
             palette[cat] = done + palette.get(cat, []) if cat in ("structure", "methods") else palette.get(cat, []) + done
-        return dict(specs=reg.specs(), palette=palette, categories={k: list(v) for k, v in specs.CATEGORIES.items()},
+        return dict(specs=reg.specs(), palette=palette, common=self.settings["common"], categories={k: list(v) for k, v in specs.CATEGORIES.items()},
                     nameKinds={k: dict(types=sorted(v[0]) if v[0] else None, pattern=v[1].replace("(?i)", "")) for k, v in specs.NAME_KINDS.items()},
                     robot=self._robot_palette(), blockErrors=getattr(self, "block_errors", []),
                     custom=self._custom(), customStamp=getattr(self, "custom_stamp", None), devices={k: list(v) for k, v in config.DEVICES.items()},
@@ -234,6 +234,9 @@ class App:
     def api_parse(self, text):
         block, errors = convert.java_to_blocks(text, self.registry)
         return dict(block=block, errors=errors)
+
+    def api_typed(self, java):
+        return convert.typed(java, self.registry)
 
     def api_generate(self, block):
         text = convert.blocks_to_java(block, self.registry)

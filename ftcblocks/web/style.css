@@ -282,3 +282,11 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .tests .row > select { flex: none; width: auto; }
 .tests .row > input { flex: 1; }
 #tests-sum { min-height: 1.4em; margin: 8px 0 0; }
+
+/* insert code */
+.insert textarea { width: 100%; resize: vertical; font-family: Consolas, "DejaVu Sans Mono", monospace; margin: 8px 0; }
+.insert .parts { display: flex; flex-wrap: wrap; gap: 4px; }
+.insert .parts button { min-width: 0; }
+.insert .row { align-items: center; gap: 8px; }
+.insert .row select { flex: 1; min-width: 0; }
+.insert p { margin: 4px 0 6px; }

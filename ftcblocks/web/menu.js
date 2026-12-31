@@ -244,6 +244,7 @@ function setUpMenus() {
   add('cutBlock', .1, ScopeType.BLOCK, 'Cut', onBlock((b) => b.isDeletable()), (s) => { Blockly.clipboard.copy(s.block); s.block.checkAndDelete(); });
   add('copyBlock', .2, ScopeType.BLOCK, 'Copy', onBlock((b) => b.isDeletable()), (s) => Blockly.clipboard.copy(s.block));
   add('pasteBlock', .3, ScopeType.BLOCK, 'Paste below', (s) => (s.block.isInFlyout || !s.block.nextConnection ? 'hidden' : copied() ? 'enabled' : 'disabled'), (s) => pasteAfter(s.block));
+  add('insertBelow', .35, ScopeType.BLOCK, 'Insert code below…', (s) => (s.block.isInFlyout || !s.block.nextConnection ? 'hidden' : 'enabled'), (s) => { S_.selected = s.block.id; run('insert'); });
   add('renameBlock', .4, ScopeType.BLOCK, (s) => `Rename “${named(s.block).name}”…`, (s) => (!s.block.isInFlyout && named(s.block) ? 'enabled' : 'hidden'), (s) => guard(() => rename(named(s.block))));
   add('testBlock', .5, ScopeType.BLOCK, (s) => `Make a test for “${s.block.getFieldValue('NAME')}”…`, (s) => (!s.block.isInFlyout && s.block.type === 'java_method' && s.block.getFieldValue('TYPE').trim() !== 'void' ? 'enabled' : 'hidden'),
     (s) => run('tests', s.block.getFieldValue('NAME')));

@@ -92,7 +92,7 @@ def test_default_layout_keeps_the_program(path):
 
 
 def test_registry_and_palette():
-    reg = Registry(rules=True)
+    reg = Registry(rules=True, common=True)
     assert not reg.errors
     for spec in reg.specs():
         if spec["message"]:

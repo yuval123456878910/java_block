@@ -421,11 +421,11 @@ class Template:
 class Registry:
     """The blocks known for a project: built-in templates plus the user's own."""
 
-    def __init__(self, custom=(), rules=False):
+    def __init__(self, custom=(), rules=False, common=False):
         self.rules = rules
         self.templates, self.errors = {}, []
         for spec in list(custom) + specs.TEMPLATES:   # the user's blocks win
-            if spec["category"] == "rules" and not rules:
+            if spec["category"] == "rules" and not rules or spec["category"].startswith("common_") and not common:
                 continue
             try:
                 self.templates.setdefault(spec["type"], Template(spec))
@@ -1388,6 +1388,39 @@ def java_to_blocks(text, registry):
 
 def blocks_to_java(block, registry):
     return Writer(registry).file(block)
+
+
+def typed(java, registry):
+    """Java that the user typed, to put somewhere in a file.
+
+    -> dict(imports: [names], kind: "command" or "member", blocks) or dict(error).
+    """
+    imports = []
+
+    def note(m):
+        imports.append(m[1].strip())
+        return ""
+    java = re.sub(r"^[ \t]*import[ \t]+((?:static[ \t]+)?[\w.]+(?:\.\*)?)[ \t]*;[ \t]*\n?", note, java.replace("\r\n", "\n"), flags=re.M).strip("\n")
+    if not java.strip():
+        return dict(imports=imports, kind="command", blocks=[]) if imports else dict(error="Write some Java first.")
+    first = None
+    for pre, post, kind in (("class A { void m() {\n", "\n} }", "command"), ("class A {\n\n", "\n}", "member")):
+        for end in ("", ";"):   # a forgotten ; at the end
+            conv = Converter(pre + java + end + post, registry)
+            top = conv.root.named_children
+            if conv.root.has_error or len(top) != 1:
+                first = first or [dict(e, line=e["line"] - pre.count("\n")) for e in syntax_errors(conv.root)]
+                continue
+            inner = top[0].child_by_field_name("body").named_children
+            if kind == "command" and (len(inner) != 1 or any(c.type in _MEMBERS for c in inner[0].child_by_field_name("body").named_children)):
+                continue   # a class inside a method is allowed in Java, but it is not what is meant
+            if kind == "command" and any(re.match(r"(private|public|protected|static)\b", c.text.decode()) for c in inner[0].child_by_field_name("body").named_children):
+                continue   # the parser lets a variable in a method be private; Java does not
+            out = _pack(conv.file())["inputs"]["BODY"]["block"][0]["inputs"]["BODY"]["block"]
+            return dict(imports=imports, kind=kind, blocks=out[0]["inputs"]["BODY"]["block"] if kind == "command" else out)
+    lines = java.count("\n") + 1
+    e = first[0] if first else dict(line=1, message="this does not fit in one place")
+    return dict(error=f"Line {min(max(e['line'], 1), lines)}: {e['message']}. Write commands, or whole functions, but not both at once.")
 
 
 def snippet(java, registry):

@@ -193,6 +193,14 @@ async function settingsDialog() {
       await useBlocks(got);
     });
   })});
+  const common = el('input', {type: 'checkbox', id: 'set-common', checked: S_.info.common, onchange: () => guard(async () => {
+    await queue(async () => useBlocks(await api('settings', {common: common.checked})));
+    showPalette(common.checked ? 'common' : S_.tab);
+  })});
+  const blocks = el('div', {role: 'tabpanel', hidden: true},
+    el('div', {}, common, el('label', {htmlFor: 'set-common'}, 'Common functions')),
+    el('p', {className: 'hint'}, 'Adds a Common tab to the block menu with the functions people use most in Java: print, join, find, contains and replace for text; '
+      + 'add, get, remove and sort for lists; maps, random numbers and the time. The import a block needs is added by itself.'));
   const experimental = el('div', {id: 'set-experimental', role: 'tabpanel', hidden: true},
     el('p', {}, 'New things that may still change. They are off until you turn them on.'),
     el('div', {}, rules, el('label', {htmlFor: 'set-rules'}, 'Rules')),
@@ -201,8 +209,8 @@ async function settingsDialog() {
       + 'You can also give your own blocks rules in the My blocks window: where a block may go, whether it may be used only once, and which values it accepts. '
       + 'A block that breaks a rule does not snap in, and Java that breaks one gets a warning. The Java itself is never changed.'),
     el('button', {type: 'button', id: 'set-myblocks', onclick: () => guard(() => run('custom'))}, 'Open My blocks…'));
-  const pick = (i) => { [look, experimental].forEach((p, k) => { p.hidden = k !== i; tabs.children[k].setAttribute('aria-selected', String(k === i)); }); };
-  const tabs = el('div', {className: 'pane-tools', role: 'tablist'}, ['Themes and sizes', 'Experimental'].map((t, i) =>
+  const pick = (i) => { [look, blocks, experimental].forEach((p, k) => { p.hidden = k !== i; tabs.children[k].setAttribute('aria-selected', String(k === i)); }); };
+  const tabs = el('div', {className: 'pane-tools', role: 'tablist'}, ['Themes and sizes', 'Blocks', 'Experimental'].map((t, i) =>
     el('button', {type: 'button', role: 'tab', 'aria-selected': String(!i), onclick: () => pick(i)}, t)));
   const look = el('div', {role: 'tabpanel'}, el('h2', {}, 'Theme'), looks,
     el('div', {}, dark, el('label', {htmlFor: 'set-dark'}, theme().dark ? 'Dark mode (this theme is always dark)' : 'Dark mode')),
@@ -213,5 +221,5 @@ async function settingsDialog() {
       Sizes.set(Object.fromEntries(Object.entries(SIZES).map(([k, s]) => [k, s[4]])));
       Object.values(sliders).forEach((f) => f());
     }}, 'Normal sizes'));
-  await dialog('Settings', el('div', {}, tabs, look, experimental), [['Close', null]], 560);
+  await dialog('Settings', el('div', {}, tabs, look, blocks, experimental), [['Close', null]], 560);
 }

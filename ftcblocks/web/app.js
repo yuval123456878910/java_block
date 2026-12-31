@@ -18,7 +18,7 @@ let ws, cm;
 
 // ---------------------------------------------------------------- palette
 
-const TABS = [['ftc', '★ FTC', '#c8541e'], ['java', 'Java', '#3b78b8'], ['custom', 'My Blocks', '#c2406b']];
+const TABS = [['ftc', '★ FTC', '#c8541e'], ['java', 'Java', '#3b78b8'], ['common', 'Common', '#2e7d6b'], ['custom', 'My Blocks', '#c2406b']];
 const block = (state) => ({kind: 'block', ...nest(state)});
 const label = (text) => ({kind: 'label', text});
 
@@ -74,8 +74,9 @@ function toolbox(tab) {
 }
 
 function showPalette(tab) {
+  if (tab === 'common' && !S_.info.common) tab = 'java';
   S_.tab = tab;
-  $('#palette-tabs').replaceChildren(...TABS.map(([id, name, colour]) => el('button', {
+  $('#palette-tabs').replaceChildren(...TABS.filter(([id]) => id !== 'common' || S_.info.common).map(([id, name, colour]) => el('button', {
     role: 'tab', 'aria-selected': String(id === tab), style: `--tab:${colour}`, onclick: () => showPalette(id)}, name)));
   ws.updateToolbox(toolbox(tab));
   document.querySelectorAll('.blocklyToolboxCategory').forEach((row, i) => {
@@ -749,6 +750,11 @@ const COMMANDS = {
     showDark();
     await api('settings', {dark: on});
   },
+  insert: () => {
+    needProject();
+    if (!rootBlock()) return say('Insert code', 'Open a Java file first.');
+    return insertDialog();
+  },
   tests: (fresh) => {
     needProject();
     if (!S_.path) return say('Tests', 'Open a Java file first.');
@@ -872,7 +878,7 @@ function setUp() {
     if (!(e.ctrlKey || e.metaKey) || $('.shade') || e.target.closest('.term')) return;
     const step = {z: e.shiftKey ? 'redo' : 'undo', y: 'redo'}[e.key.toLowerCase()];
     if (step && !$('#view-config').hidden && !e.target.closest('#ai')) { e.preventDefault(); return Cfg[step](); }
-    const key = {',': 'settings', s: 'save', o: 'open', f: 'find', i: 'assistant'}[e.key.toLowerCase()];
+    const key = {',': 'settings', s: 'save', o: 'open', f: 'find', i: 'assistant', k: 'insert'}[e.key.toLowerCase()];
     if (!key || (key === 'find' && cm.hasFocus())) return;
     e.preventDefault();
     run(key);
