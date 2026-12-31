@@ -13,9 +13,15 @@ from pathlib import Path
 
 from .convert import parse
 
-CHECKS = ("is", "more", "less", "stops")
+CHECKS = ("is", "more", "less", "stops", "rule")   # rule: tries many inputs; none may break the ensure rule of the function or stop it
 LIMIT = 2   # seconds for one test
-_NAME = re.compile(r"[A-Za-z_$][\w$]*\Z")
+_WHOLE = {"int": "int", "long": "long", "short": "short", "byte": "byte", "Integer": "int", "Long": "long"}
+_REAL = {"double": "double", "float": "float", "Double": "double", "Float": "float"}
+_RANGE = re.compile(r"(-?\d+(?:\.\d+)?)\s*(?:to|\.\.)\s*(-?\d+(?:\.\d+)?)\Z")
+_RULE = re.compile(r"\bensure = returned -> \{\s*if \((.*?)\) return returned;", re.S)
+_PAD_FIELDS = ("a b x y dpad_up dpad_down dpad_left dpad_right left_bumper right_bumper left_stick_button right_stick_button start back "
+               "left_stick_x left_stick_y right_stick_x right_stick_y left_trigger right_trigger").split()
+_PAD_SAME = dict(cross="a", circle="b", square="x", triangle="y", options="start", share="back")   # two names for one button
 
 # The parts of the FTC SDK that work without a robot.
 _PAD = ("boolean a, b, x, y, cross, circle, square, triangle, dpad_up, dpad_down, dpad_left, dpad_right, left_bumper, right_bumper, "
@@ -87,7 +93,7 @@ def _params(method):
 
 
 def functions(text):
-    """The functions that return something: [{id, name, type, params: [[type, name]]}]"""
+    """The functions that return something: [{id, name, type, params: [[type, name]], rule: the condition of its ensure or None}]"""
     out = []
     for cls, node in _classes(parse(text).root_node):
         for m in _body(node).named_children:
@@ -97,7 +103,8 @@ def functions(text):
             if params is None or kind == "void":
                 continue
             name = _text(m.child_by_field_name("name"))
-            out.append(dict(id=f"{cls}.{name}({', '.join(t for t, _ in params)})", name=name, type=kind, params=params))
+            out.append(dict(id=f"{cls}.{name}({', '.join(t for t, _ in params)})", name=name, type=kind, params=params,
+                            rule=(_RULE.search(_text(m)) or [None, None])[1]))
     return out
 
 
@@ -138,7 +145,9 @@ def _used(n):
 
 
 def extract(text, function):
-    """Java for a class with the function and everything of its file that it needs. Returns (imports, members, static?, function) or None."""
+    """Java for a class with the function and everything of its file that it needs.
+
+    Returns (imports, members, function, dict(pads: {gamepad: [buttons and sticks it uses]}, enums: names)) or None."""
     root = parse(text).root_node
     classes = _classes(root)
     want = next((f for f in functions(text) if f["id"] == function), None)
@@ -186,7 +195,9 @@ def extract(text, function):
         java = re.sub(rf"\b{re.escape(name)}\s*\.\s*(this\b)?", lambda m: "Code__.this" if m[1] else "Code__.", java)
     imports = [_text(n) for n in root.named_children if n.type == "import_declaration"
                and (re.match(r"import\s+(static\s+)?java\.", _text(n)) or re.sub(r"^import\s+|\s*;$", "", _text(n)) in SDK)]
-    return imports, java, want
+    enums = {_text(m.child_by_field_name("name")) for m in keep if m.type == "enum_declaration"}
+    uses = sorted({_PAD_SAME.get(n, n) for n in names} & set(_PAD_FIELDS))
+    return imports, java, want, dict(pads={p: uses for p in pads}, enums=enums)
 
 
 # ------------------------------------------------------------------ running
@@ -196,6 +207,84 @@ import java.util.concurrent.*;
 
 public class Main__ {
     interface Case { Object got() throws Throwable; Object want(); }
+
+    /** A test that tries many inputs. */
+    interface Many { Object[][] pools(); Object call(Object[] in, int n) throws Throwable; }
+
+    static volatile String now = "";
+    static double size;
+
+    static Object[] whole(long lo, long hi, boolean all) {
+        Set<Object> out = new LinkedHashSet<>();
+        if (all && hi - lo <= 2000) { for (long i = lo; i <= hi; i++) out.add(i); return out.toArray(); }
+        for (long i : new long[] {0, 1, -1, 2, -2, 3, 5, 7, 10, -10, 100, -100, lo, hi, lo + 1, hi - 1, (lo + hi) / 2}) if (i >= lo && i <= hi) out.add(i);
+        Random r = new Random(1);
+        for (int i = 0; i < 40; i++) out.add(lo + (long) (r.nextDouble() * (hi - lo + 1)));
+        return out.toArray();
+    }
+    static Object[] real(double lo, double hi, boolean all) {
+        Set<Object> out = new LinkedHashSet<>();
+        for (double i : new double[] {0, 0.1, -0.1, 0.5, -0.5, 1, -1, 2, -2, 3, 5, 10, -10, 90, -90, 180, -180, 360, 100, -100, lo, hi, (lo + hi) / 2}) if (i >= lo && i <= hi) out.add(i == 0 ? 0.0 : i);
+        for (int i = 0; i <= (all ? 1000 : 20); i++) out.add(Math.round((lo + (hi - lo) * i / (all ? 1000 : 20)) * 1e6) / 1e6 + 0.0);
+        Random r = new Random(1);
+        for (int i = 0; i < (all ? 500 : 20); i++) out.add(Math.max(lo, Math.min(hi, Math.round((lo + r.nextDouble() * (hi - lo)) * 1000) / 1000.0)));
+        return out.toArray();
+    }
+    /** Presses and moves the parts of a gamepad that the function uses. The first time it is left alone. */
+    static void pad(Object pad, int n, String... parts) throws Exception {
+        Random r = new Random(n * 31L);
+        for (String p : parts) {
+            java.lang.reflect.Field f = pad.getClass().getField(p);
+            if (n == 0) continue;
+            if (f.getType() == boolean.class) f.setBoolean(pad, r.nextInt(3) == 0);
+            else {
+                float[] some = {0, 1, 0.5f, Math.round(r.nextFloat() * 100) / 100f};
+                f.setFloat(pad, some[r.nextInt(4)] * (p.endsWith("trigger") || r.nextBoolean() ? 1 : -1) + 0f);
+            }
+        }
+        String[] same = {"cross", "a", "circle", "b", "square", "x", "triangle", "y", "options", "start", "share", "back"};
+        for (int i = 0; i < same.length; i += 2) pad.getClass().getField(same[i]).setBoolean(pad, pad.getClass().getField(same[i + 1]).getBoolean(pad));
+    }
+    static void begin() { now = ""; size = 0; }
+    static void note(String name, Object x) {
+        now += (now.isEmpty() ? "" : ", ") + name + " = " + show(x);
+        size += x instanceof Number ? Math.abs(num(x)) + (num(x) < 0 ? 0.01 : 0) + (num(x) == Math.rint(num(x)) ? 0 : 0.5) : x instanceof String ? ((String) x).length() : 0;
+    }
+    static void notePad(String name, Object pad, String... parts) throws Exception {
+        for (String p : parts) {
+            Object x = pad.getClass().getField(p).get(pad);
+            if (!Boolean.FALSE.equals(x) && !(x instanceof Float && (Float) x == 0)) { note(name + "." + p, x); size += 1; }
+        }
+    }
+    static String why(Throwable e) {
+        if (e instanceof StackOverflowError) return "the function calls itself without an end";
+        return e instanceof IllegalStateException && e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+    }
+    static String[] many(Many c, boolean varies) throws Throwable {
+        Object[][] pools = c.pools();
+        long total = 1;
+        for (Object[] p : pools) total = Math.min(total * p.length, 1000000);
+        int tries = varies || total > 3000 ? 3000 : (int) total, done = 0;
+        long stop = System.nanoTime() + 600000000L * LIMIT;
+        Random r = new Random(1);
+        double best = Double.MAX_VALUE;
+        String[] bad = null;
+        for (int t = 0; t < tries && (t == 0 || System.nanoTime() < stop); t++, done++) {
+            Object[] in = new Object[pools.length];
+            long at = t;
+            for (int i = 0; i < in.length; i++) {
+                in[i] = pools[i][total > 3000 ? r.nextInt(pools[i].length) : (int) (at % pools[i].length)];
+                at /= pools[i].length;
+            }
+            begin();
+            try {
+                c.call(in, varies ? t : 0);
+            } catch (Exception | StackOverflowError e) {
+                if (size < best) { best = size; bad = new String[] {"bad", "breaks", (now.isEmpty() ? "" : "with " + now + ": ") + why(e)}; }
+            }
+        }
+        return bad != null ? bad : new String[] {"ok", "keeps", String.valueOf(done)};
+    }
 
     static String show(Object x) {
         String s = x instanceof Object[] ? Arrays.deepToString((Object[]) x) : x == null ? "null" : x.getClass().isArray() ? list(x) : x instanceof String ? "\\"" + x + "\\"" : String.valueOf(x);
@@ -249,13 +338,17 @@ public class Main__ {
             final String[] part = a.split(":");
             ExecutorService one = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; });
             String[] res;
+            now = "";
             try {
                 res = one.submit(() -> {
-                    try { return run((Case) Class.forName("Case" + part[0]).getDeclaredConstructor().newInstance(), part[1]); }
+                    try {
+                        Object c = Class.forName("Case" + part[0]).getDeclaredConstructor().newInstance();
+                        return c instanceof Many ? many((Many) c, part[1].equals("rulepad")) : run((Case) c, part[1]);
+                    }
                     catch (Throwable e) { return new String[] {"error", "", e.toString()}; }
                 }).get(LIMIT, TimeUnit.SECONDS);
             } catch (TimeoutException e) {
-                res = new String[] {"bad", "never", ""};
+                res = new String[] {"bad", "never", now};
             }
             out.println("@@" + part[0] + "\\t" + res[0] + "\\t" + res[1] + "\\t" + clean(res[2]));
             out.flush();
@@ -268,7 +361,7 @@ public class Main__ {
 
 def _case(i, code, test):
     """One test as a class of its own, so that a mistake in one does not stop the others."""
-    imports, members, fn = code
+    imports, members, fn, _ = code
     args, first, want = [a.strip() for a in test.get("args", [])], (test.get("first") or "").strip(), (test.get("want") or "").strip()
     calls = [f"        {t} {{}}__ = {{}};" for t, _ in fn["params"]]
     put = "\n".join(c.format(f"a{k}", a) for k, (c, a) in enumerate(zip(calls, args)))
@@ -280,6 +373,55 @@ def _case(i, code, test):
             f"        Object want__() {{\n/*want*/ {kind} w__ = {want if test['check'] != 'stops' else '0'};\n        return w__;\n        }}\n    }}\n"
             f"    public Object got() throws Throwable {{ return new Code__().run__(); }}\n"
             f"    public Object want() {{ return new Code__().want__(); }}\n}}\n")
+
+
+def _pools(code, test):
+    """For each input: (Java for the values to try, or None if it was filled in; Java that takes one of them)."""
+    params, out = code[2]["params"], []
+    free = sum(not a.strip() or bool(_RANGE.match(a.strip())) for a in test["args"])
+    for (kind, name), a in zip(params, (a.strip() for a in test["args"])):
+        limits, i = _RANGE.match(a), len(out)
+        if a and not limits:
+            out.append((None, a))
+        elif kind in _WHOLE or kind in _REAL:
+            lo, hi = (limits[1], limits[2]) if limits else ("-128", "127") if kind == "byte" else ("-1000", "1000")
+            if float(lo) > float(hi):
+                lo, hi = hi, lo
+            whole = kind in _WHOLE
+            if whole and not (re.fullmatch(r"-?\d{1,18}", lo) and re.fullmatch(r"-?\d{1,18}", hi)):
+                raise ValueError(f"“{name}” needs whole numbers, such as 0 to 10.")
+            end = "L" if whole else "D"
+            out.append((f"Main__.{'whole' if whole else 'real'}({lo}{end}, {hi}{end}, {str(free < 2).lower()})", f"((Number) in__[{i}]).{(_WHOLE if whole else _REAL)[kind]}Value()"))
+        elif limits:
+            raise ValueError(f"“{name}” is not a number, so it cannot go from … to ….")
+        elif kind in ("boolean", "Boolean"):
+            out.append(("new Object[] {false, true}", f"(Boolean) in__[{i}]"))
+        elif kind == "String":
+            out.append(('new Object[] {"", "a", "red", "blue", "Hello robot", "12", "0.5"}', f"(String) in__[{i}]"))
+        elif kind.split(".")[-1] in code[3]["enums"]:
+            out.append((f"{kind.split('.')[-1]}.values()", f"({kind}) in__[{i}]"))
+        else:
+            raise ValueError(f"Fill in “{name}”: the app cannot think of values of the type {kind}.")
+    return out
+
+
+def _many(i, code, test):
+    """A test that tries many inputs."""
+    imports, members, fn, info = code
+    pools, first = _pools(code, test), (test.get("first") or "").strip()
+    values = ", ".join(p or "new Object[] {null}" for p, _ in pools)
+    put = "\n".join(f"        {t} a{k}__ = {take};" for k, ((t, _), (_, take)) in enumerate(zip(fn["params"], pools)))
+    parts = {p: "".join(f', "{x}"' for x in uses) for p, uses in info["pads"].items() if uses}
+    before = "".join(f"        Main__.pad({p}, n__{x});\n" for p, x in parts.items())
+    note = "".join(f'        Main__.note("{n}", a{k}__);\n' for k, (_, n) in enumerate(fn["params"]))
+    note += "".join(f'        Main__.notePad("{p}", {p}{x});\n' for p, x in parts.items())
+    given = ", ".join(f"a{k}__" for k in range(len(pools)))
+    return ("\n".join(imports) + f"\n\npublic class Case{i} implements Main__.Many {{\n    @SuppressWarnings(\"all\") static class Code__ {{\n{members}\n"
+            f"        Object[][] pools__() {{ return new Object[][] {{{values}}}; }}\n"
+            f"        Object run__(Object[] in__, int n__) throws Throwable {{\n{before}/*first*/ {first}{';' if first and first[-1] not in ';}' else ''}\n/*args*/\n{put}\n/*end*/\n"
+            f"{note}        return {fn['name']}({given});\n        }}\n    }}\n"
+            f"    public Object[][] pools() {{ return new Code__().pools__(); }}\n"
+            f"    public Object call(Object[] in, int n) throws Throwable {{ return new Code__().run__(in, n); }}\n}}\n")
 
 
 def _explain(errors, java):
@@ -312,26 +454,30 @@ def run(tests, sources, java=None):
     java = java or find_java()
     if not java:
         return [dict(state="error", got="", message="Tests need Java. It comes with Android Studio; without that, install a JDK (for example from adoptium.net).") for _ in tests]
-    codes, cases = {}, {}
+    codes, cases, rules = {}, {}, {}
     for i, t in enumerate(tests):
         problem, key = None, (t["file"], t["function"])
         if key not in codes:
             codes[key] = extract(sources[t["file"]], t["function"]) if t["file"] in sources else None
         code = codes[key]
+        rules[i] = code and code[2]["rule"]
         if not code:
             problem = "This function is not in the file any more."
         elif t["check"] not in CHECKS:
             problem = "Unknown kind of check."
-        elif len(t.get("args", [])) != len(code[2]["params"]) or any(not a.strip() for a in t["args"]):
+        elif len(t.get("args", [])) != len(code[2]["params"]) or t["check"] != "rule" and any(not a.strip() for a in t["args"]):
             problem = "Fill in every input."
-        elif t["check"] != "stops" and not (t.get("want") or "").strip():
+        elif t["check"] not in ("stops", "rule") and not (t.get("want") or "").strip():
             problem = "Fill in the expected result."
         elif t["check"] in ("more", "less") and code[2]["type"] not in ("int", "double", "float", "long", "short", "byte", "Integer", "Double", "Float", "Long"):
             problem = "“is more than” and “is less than” need a function that returns a number."
         if problem:
             out[i] = dict(state="error", got="", message=problem)
         else:
-            cases[i] = _case(i, code, t)
+            try:
+                cases[i] = (_many if t["check"] == "rule" else _case)(i, code, t)
+            except ValueError as e:
+                out[i] = dict(state="error", got="", message=str(e))
     with tempfile.TemporaryDirectory(prefix="ftcblocks-tests-", ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)
         (tmp / "Main__.java").write_text(_MAIN, "utf-8")
@@ -357,16 +503,18 @@ def run(tests, sources, java=None):
                 for i, errors in wrong.items():
                     out[i] = dict(state="error", got="", message=_explain(errors, cases.pop(i)))
             todo = list(cases)
+            kinds = {i: tests[i]["check"] + "pad" * (tests[i]["check"] == "rule" and any(codes[tests[i]["file"], tests[i]["function"]][3]["pads"].values())) for i in cases}
             while todo:
                 try:
-                    res = _run([str(java / "java"), "-Xmx256m", "-cp", "out", "Main__", *(f"{i}:{tests[i]['check']}" for i in todo)], tmp, 15 + LIMIT * len(todo))
+                    res = _run([str(java / "java"), "-Xmx256m", "-cp", "out", "Main__", *(f"{i}:{kinds[i]}" for i in todo)], tmp, 15 + LIMIT * len(todo))
                     text = res.stdout
                 except subprocess.TimeoutExpired as e:
                     text = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else e.stdout or ""
                 done = 0
                 for m in re.finditer(r"^@@(\d+)\t(\w+)\t(\w*)\t(.*)$", text, re.M):
                     said = re.sub(r"\\u([0-9a-f]{4})", lambda x: chr(int(x[1], 16)), m[4])
-                    got = {"never": "does not come to an end", "returns": f"returns {said}", "stops": f"stops: {said}"}.get(m[3], "")
+                    got = {"never": "does not come to an end" + f" with {said}" * bool(said), "breaks": f"stops {said}",
+                           "keeps": f"{'keeps its rule' if rules.get(int(m[1])) else 'does not stop'} for {said} input{'s' * (said != '1')}", "returns": f"returns {said}", "stops": f"stops: {said}"}.get(m[3], "")
                     out[int(m[1])] = dict(state=m[2], got=got, message="" if got else said)
                     todo.remove(int(m[1]))
                     done += 1

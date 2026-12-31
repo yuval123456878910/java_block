@@ -755,10 +755,10 @@ const COMMANDS = {
     if (!rootBlock()) return say('Insert code', 'Open a Java file first.');
     return insertDialog();
   },
-  tests: (fresh) => {
+  tests: (fresh, rule) => {
     needProject();
     if (!S_.path) return say('Tests', 'Open a Java file first.');
-    return testsDialog(typeof fresh === 'string' ? fresh : null);
+    return testsDialog(typeof fresh === 'string' ? fresh : null, rule);
   },
   custom: () => { needProject(); return customDialog(); },
   find: async () => {

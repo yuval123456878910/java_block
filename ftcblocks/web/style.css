@@ -279,7 +279,7 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .tests button .mark:is(.bad, .error), .tests .result:is(.bad, .error) { color: var(--bad); }
 .tests button[aria-current=true] .mark { color: inherit; }
 .tests .result { margin: 2px 0; font-weight: 600; overflow-wrap: anywhere; }
-.tests .row > select { flex: none; width: auto; }
+.tests .row > select { flex: none; width: auto; min-width: 215px; }
 .tests .row > input { flex: 1; }
 #tests-sum { min-height: 1.4em; margin: 8px 0 0; }
 

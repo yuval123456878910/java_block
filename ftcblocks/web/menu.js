@@ -248,6 +248,8 @@ function setUpMenus() {
   add('renameBlock', .4, ScopeType.BLOCK, (s) => `Rename “${named(s.block).name}”…`, (s) => (!s.block.isInFlyout && named(s.block) ? 'enabled' : 'hidden'), (s) => guard(() => rename(named(s.block))));
   add('testBlock', .5, ScopeType.BLOCK, (s) => `Make a test for “${s.block.getFieldValue('NAME')}”…`, (s) => (!s.block.isInFlyout && s.block.type === 'java_method' && s.block.getFieldValue('TYPE').trim() !== 'void' ? 'enabled' : 'hidden'),
     (s) => run('tests', s.block.getFieldValue('NAME')));
+  const owner = (b) => { while (b && b.type !== 'java_method') b = b.getSurroundParent(); return b; };
+  add('testRule', .5, ScopeType.BLOCK, 'Test this rule…', (s) => (!s.block.isInFlyout && s.block.type === 'rule_ensure' && owner(s.block) ? 'enabled' : 'hidden'), (s) => run('tests', owner(s.block).getFieldValue('NAME'), true));
   add('pasteHere', .1, ScopeType.WORKSPACE, 'Paste', (s) => (s.workspace !== ws ? 'hidden' : copied() ? 'enabled' : 'disabled'), () => pasteAfter(null));
 
   document.addEventListener('contextmenu', (e) => { if (!e.target.closest('#blockly, .blocklyWidgetDiv, .blocklyDropDownDiv') || e.target.matches('input, textarea')) onContextMenu(e); }, true);

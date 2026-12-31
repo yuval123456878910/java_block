@@ -204,7 +204,7 @@ async function settingsDialog() {
   const experimental = el('div', {id: 'set-experimental', role: 'tabpanel', hidden: true},
     el('p', {}, 'New things that may still change. They are off until you turn them on.'),
     el('div', {}, rules, el('label', {htmlFor: 'set-rules'}, 'Rules')),
-    el('p', {className: 'hint'}, 'Adds a Rules group to the block menu, on the FTC tab. “ensure: <return> > 10” at the top of a function checks everything the function returns. '
+    el('p', {className: 'hint'}, 'Adds a Rules group to the block menu, on the FTC tab. “ensure: <return> > 10” at the top of a function checks everything the function returns, and is tested with many inputs in Edit > Tests. '
       + '“allow if” and “only continue if” return only if a condition matches. '
       + 'You can also give your own blocks rules in the My blocks window: where a block may go, whether it may be used only once, and which values it accepts. '
       + 'A block that breaks a rule does not snap in, and Java that breaks one gets a warning. The Java itself is never changed.'),

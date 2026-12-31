@@ -63,6 +63,56 @@ class Limits { static final int TOP = 40; }
 """
 
 
+RULES = """class A {
+    enum Side { LEFT, RIGHT }
+    int same(int a) {
+        IntUnaryOperator ensure = returned -> {
+            if (returned < 5) return returned;
+            throw new IllegalStateException("same() may not return " + returned);
+        };
+        return ensure.applyAsInt(a);
+    }
+    double power(double p) {
+        DoubleUnaryOperator ensure = returned -> {
+            if (returned >= -1 && returned <= 1) return returned;
+            throw new IllegalStateException("power() may not return " + returned);
+        };
+        return ensure.applyAsDouble(Range.clip(p, -1.0, 1.0));
+    }
+    double drive() {
+        DoubleUnaryOperator ensure = returned -> {
+            if (returned <= 1) return returned;
+            throw new IllegalStateException("drive() may not return " + returned);
+        };
+        return ensure.applyAsDouble(gamepad1.left_bumper ? gamepad1.right_trigger * 2 : gamepad1.right_trigger);
+    }
+    double share(double a, int b) { return 10 / b + a; }
+    int turn(Side s, boolean fast) { return s == Side.LEFT && fast ? 1 / 0 : 1; }
+    int spin(int a) { while (a == 6) { } return a; }
+    int part(String s) { return s.charAt(0); }
+    int arm(DcMotor m) { return 1; }
+    int plain(long a) { return 1; }
+}
+"""
+RULE_CASES = [
+    ("A.same(int)", [""], "", "bad", "stops with a = 5: same() may not return 5"), ("A.same(int)", ["0 to 4"], "", "ok", "keeps its rule for 5 inputs"),
+    ("A.same(int)", ["0..5"], "", "bad", "a = 5"), ("A.same(int)", ["3"], "", "ok", "1 input"), ("A.power(double)", [""], "", "ok", "keeps its rule for 1"),
+    ("A.drive()", [], "", "bad", "gamepad1.left_bumper = true"), ("A.drive()", [], "gamepad1.left_bumper = false", "ok", "keeps its rule"),
+    ("A.share(double, int)", ["", ""], "", "bad", "b = 0: ArithmeticException"), ("A.share(double, int)", ["", "1 to 9"], "", "ok", "does not stop"),
+    ("A.turn(Side, boolean)", ["", ""], "", "bad", "s = LEFT, fast = true"), ("A.spin(int)", [""], "", "bad", "does not come to an end with a = 6"),
+    ("A.part(String)", [""], "", "bad", 's = ""'), ("A.arm(DcMotor)", [""], "", "error", "Fill in “m”"), ("A.same(int)", ["0.5 to 2"], "", "error", "whole numbers"),
+    ("A.plain(long)", ["5 to 1"], "", "ok", "for 5 inputs"), ("A.same(int)", ["0 to 4"], "foo()", "error", "“Set first”"),
+]
+
+
+@needs_java
+def test_a_rule_is_tested_with_many_inputs():
+    head = "import com.qualcomm.robotcore.util.Range;\nimport java.util.function.*;\n"
+    assert {f["name"]: f["rule"] for f in testing.functions(RULES)}["power"] == "returned >= -1 && returned <= 1"
+    got = testing.run([t(f, a, check="rule", first=first) for f, a, first, _, _ in RULE_CASES], {"Bot.java": head + RULES})
+    assert not [(c, g) for c, g in zip(RULE_CASES, got) if g["state"] != c[3] or c[4] not in g["got"] + g["message"]]
+
+
 def t(function, args=(), want="", check="is", first=""):
     return dict(file="Bot.java", function=function, args=list(args), want=want, check=check, first=first)
 

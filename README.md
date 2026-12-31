@@ -39,6 +39,8 @@ browser instead. `--browser` does the same anywhere.
   **Run all tests** checks it with real Java on your computer (Android Studio brings it). The tests are saved in `ftc-tests.json`.
   A function that uses motors or sensors cannot run without the robot, so put the calculation in a function of its own. The gamepads
   can be set: `gamepad1.a = true`.
+  **Rules are tests too:** a function with an `ensure` block is in the list by itself. The app tries up to about 3000 inputs (numbers from -1000 to 1000,
+  or the range you write, such as `0 to 10`, and the gamepad parts it uses) and shows one that breaks the rule, such as `a = 5`.
 - **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group.
   `ensure: <return> > 10` at the top of a function checks every value it returns: a written-out value that breaks it gets a warning
   at once, also in a call such as `f(7)`, and any other value is checked while the robot runs (the OpMode stops with a message). The other blocks are `allow if`,
