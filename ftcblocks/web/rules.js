@@ -87,9 +87,9 @@ const Rules = {
   },
 
   /** The value of an expression block as far as it is written out; undefined if it depends on the running program. */
-  value(b, returned) {
+  value(b, returned, vars = {}) {
     if (!b) return undefined;
-    const at = (n) => Rules.value(b.getInputTargetBlock(n), returned), f = (n) => b.getFieldValue(n);
+    const at = (n) => Rules.value(b.getInputTargetBlock(n), returned, vars), f = (n) => b.getFieldValue(n);
     if (b.type === 'rule_result') return returned;
     if (b.type === 'java_string') return f('V');
     if (b.type === 'java_bool') return f('V') === 'true';
@@ -104,12 +104,84 @@ const Rules = {
     }
     if (b.type === 'java_not') { const x = at('A'); return x === undefined ? undefined : !x; }
     if (b.type === 'java_unary') { const x = at('A'); return typeof x === 'number' && f('OP') !== '~' ? (f('OP') === '-' ? -x : x) : undefined; }
+    if (b.type === 'java_name') return Object.hasOwn(vars, f('NAME')) ? vars[f('NAME')] : undefined;
+    if (b.type === 'java_ternary') { const x = at('COND'); return x === undefined ? undefined : at(x ? 'A' : 'B'); }
+    if (b.type === 'java_clip') {
+      const v = [at('V'), at('MIN'), at('MAX')];
+      return v.every((x) => typeof x === 'number') ? Math.max(v[1], Math.min(v[2], v[0])) : undefined;
+    }
+    if (b.type === 'java_math2' && ['max', 'min'].includes(f('F'))) {
+      const v = [at('A'), at('B')];
+      return v.every((x) => typeof x === 'number') ? Math[f('F')](...v) : undefined;
+    }
     if (!['java_compare', 'java_math'].includes(b.type)) return undefined;
     const x = at('A'), y = at('B');
     if (typeof x !== 'number' || typeof y !== 'number') {   // == on text compares objects in Java
       return b.type === 'java_compare' && x !== undefined && y !== undefined && (x === null || y === null) ? (f('OP') === '==' ? x === y : f('OP') === '!=' ? x !== y : undefined) : undefined;
     }
-    return {'+': x + y, '-': x - y, '*': x * y, '==': x === y, '!=': x !== y, '<': x < y, '<=': x <= y, '>': x > y, '>=': x >= y}[f('OP')];
+    const out = {'+': x + y, '-': x - y, '*': x * y, '==': x === y, '!=': x !== y, '<': x < y, '<=': x <= y, '>': x > y, '>=': x >= y}[f('OP')];
+    return typeof out === 'number' && Math.abs(out) >= 2 ** 31 ? undefined : out;   // an int starts again from the bottom there
+  },
+
+  /** Follows the blocks from b down. {value} = what is returned, null = nothing yet, undefined = it depends on the running program. */
+  follow(b, vars) {
+    const ends = ['java_return', 'java_throw', 'java_raw', 'java_raw_expr', 'java_break', 'java_continue'];
+    for (; b; b = b.getNextBlock()) {
+      const at = (n) => Rules.value(b.getInputTargetBlock(n), undefined, vars);
+      let got = null;
+      if (b.type === 'java_return') got = {value: at('VALUE')};
+      else if (b.type === 'rule_return') {
+        const cond = at('COND');
+        got = cond === undefined ? undefined : cond ? {value: at('VALUE')} : null;
+      } else if (b.type === 'java_if') {
+        let mouth = b.getInput('ELSE') && 'ELSE';
+        for (let i = 0; b.getInput('IF' + i); i++) {
+          const cond = at('IF' + i);
+          if (cond === undefined) return undefined;
+          if (cond) { mouth = 'DO' + i; break; }
+        }
+        got = mouth ? Rules.follow(b.getInputTargetBlock(mouth), vars) : null;
+      } else if (b.type === 'java_var') {
+        const name = b.getFieldValue('NAME'), v = at('INIT');
+        if (v !== undefined && !Rules.changes(Rules.method(b), name)) vars[name] = v;
+      } else if (b.type !== 'rule_ensure') {
+        if (Rules.within(b).some((x) => ends.includes(x.type) || x.type.startsWith('rule_'))) return undefined;
+      }
+      if (got !== null) return got;
+    }
+    return null;
+  },
+
+  /** b and the blocks inside it. Blockly's own list goes on with the blocks after b. */
+  within(b) {
+    const after = new Set(b.getNextBlock()?.getDescendants(false));
+    return b.getDescendants(false).filter((x) => !after.has(x));
+  },
+
+  /** May the variable get another value somewhere in this method? */
+  changes(method, name) {
+    return Rules.within(method).some((x) => (['java_set', 'java_inc'].includes(x.type) && x.getFieldValue('VAR') === name)
+      || (x.type === 'java_set_ex' && x.getInputTargetBlock('TARGET')?.toString().includes(name))
+      || (x.type.startsWith('java_raw') && new RegExp(`\\b${name.replace(/\$/g, '\\$')}\\b`).test(x.getFieldValue('TEXT'))));
+  },
+
+  /** A call such as f(7) with written-out values: does the ensure block of f stop it? */
+  callProblem(b) {
+    if (!['java_call', 'java_call_stmt'].includes(b.type) || b.getInput('OBJ')) return null;
+    const args = b.inputList.filter((i) => /^ARG\d+$/.test(i.name)), name = b.getFieldValue('NAME');
+    const params = (m) => (m.getFieldValue('PARAMS').trim() ? m.getFieldValue('PARAMS').split(',') : []);
+    const fits = ws.getBlocksByType('java_method').filter((m) => m.getRootBlock().type === 'java_file' && m.getFieldValue('NAME') === name && params(m).length === args.length);
+    const check = fits.length === 1 && Rules.ensureOf(fits[0]);
+    if (!check || Rules.ensureProblem(check)) return null;
+    const vars = {};
+    params(fits[0]).forEach((p, i) => {
+      const v = Rules.value(b.getInputTargetBlock('ARG' + i)), own = p.match(/^\s*(?:final\s+)?(?:int|long|double|boolean|String)\s+([\w$]+)\s*$/)?.[1];
+      if (own && v !== undefined && !Rules.changes(fits[0], own)) vars[own] = v;
+    });
+    const end = Rules.follow(fits[0].getInputTargetBlock('BODY'), vars);
+    if (!end || end.value === undefined || Rules.value(check.getInputTargetBlock('COND'), end.value, vars) !== false) return null;
+    const call = `${name}(${args.map((i) => b.getInputTargetBlock(i.name)?.toString().replace(/ fewer more\b/g, '')).join(', ')})`;
+    return `Not allowed: ${call} returns ${end.value}, but the function has “${check.toString()}”. The OpMode would stop here.`;
   },
 
   /** What is wrong with an ensure block, a <return> block or a return that an ensure block checks. */
@@ -123,7 +195,7 @@ const Rules = {
       if (type === 'void') return 'This function is void: it returns nothing that could be checked.';
       if (['boolean', 'Boolean', 'float', 'byte', 'short', 'char'].includes(type)) return `Ensure does not work with ${type}. Use ${type === 'float' ? 'double' : 'int, double, long or String'}.`;
       for (let p = b.getPreviousBlock(); p && p !== method; p = p.getPreviousBlock()) {
-        if (p.type.startsWith('java_return') || p.getDescendants(false).some((x) => ['java_return', 'rule_return'].includes(x.type))) return 'Put ensure first: the returns above it are not checked.';
+        if (p.type.startsWith('java_return') || Rules.within(p).some((x) => ['java_return', 'rule_return'].includes(x.type))) return 'Put ensure first: the returns above it are not checked.';
       }
       return null;
     }
@@ -153,7 +225,7 @@ const Rules = {
     if (place) out.push(place);
     const back = Rules.returnProblem(b);
     if (back) out.push(back);
-    const ensure = Rules.ensureProblem(b);
+    const ensure = Rules.ensureProblem(b) || Rules.callProblem(b);
     if (ensure) out.push(ensure);
     for (const [name, rule] of Object.entries(rules.slots || {})) {
       const p = Rules.valueProblem(rule, b.getInputTargetBlock(name));
@@ -167,7 +239,7 @@ const Rules = {
     const all = new Map(), once = new Set();
     if (!Rules.on) return all;
     for (const b of ws.getAllBlocks(true)) {
-      if ((!Object.keys(Rules.of(b)).length && !b.type.startsWith('rule_') && b.type !== 'java_return') || b.isInsertionMarker() || b.getRootBlock().type !== 'java_file') continue;
+      if ((!Object.keys(Rules.of(b)).length && !b.type.startsWith('rule_') && !['java_return', 'java_call', 'java_call_stmt'].includes(b.type)) || b.isInsertionMarker() || b.getRootBlock().type !== 'java_file') continue;
       const found = Rules.problems(b);
       if (Rules.of(b).once && once.has(b.type)) found.push('This block may be in a file only once.');
       once.add(b.type);
