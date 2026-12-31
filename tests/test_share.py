@@ -169,7 +169,7 @@ def test_gradle(demo, tmp_path, monkeypatch):
     (demo / "local.properties").write_text(f"# x\nsdk.dir={sdk}\n")
     monkeypatch.delenv("ANDROID_HOME", raising=False)
     assert f"run :TeamCode:assembleDebug in {demo} sdk {sdk}" in said(terminal.gradle(p, "build", 24, 300))
-    assert "run :TeamCode:installDebug" in said(terminal.gradle(p, "install", 24, 300)) and "run tasks --all " in said(terminal.gradle(p, "tasks --all", 24, 300))
+    assert "run tasks --all " in said(terminal.gradle(p, "tasks --all", 24, 300))
     for bad in ("", "tasks; ls", "$(ls)", "a & b"):
         with pytest.raises(ProjectError):
             terminal.gradle(p, bad, 24, 80)

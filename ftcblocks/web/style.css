@@ -48,7 +48,8 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 #side { width: calc(var(--size-side) * 1px); max-width: 50vw; flex: none; }
 .pane-tools { display: flex; gap: 4px; padding: 6px; background: var(--panel); border-bottom: 1px solid var(--line-soft); }
 .pane-tools button { flex: 1; min-width: 0; }
-#ai .pane-tools { flex-wrap: wrap; }
+#ai .pane-tools, #side .pane-tools { flex-wrap: wrap; }
+#side #to-robot { flex: 1 0 100%; }
 #ai .pane-tools button { flex: 1 0 30%; }
 .term-intro code { display: block; padding: 6px; border: 1px solid var(--line-soft); background: var(--code); overflow-wrap: anywhere; user-select: text; }
 #tree { flex: 1; overflow: auto; padding: 6px 4px; }

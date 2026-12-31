@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from . import testing
+from .deploy import ROBOT
 from .project import ProjectError, write_atomic
 
 SKILL = Path(__file__).parent / "skill/SKILL.md"
@@ -224,8 +225,7 @@ def shell(folder, rows, cols):
 
 # ---- Gradle, which turns the project into the app on the robot
 
-ROBOT = "192.168.43.1:5555"   # a Control Hub, on its own Wi-Fi
-GRADLE = dict(build="assembleDebug", install="installDebug", clean="clean")
+GRADLE = dict(build="assembleDebug", clean="clean")
 
 
 def gradle_folder(root):
@@ -254,18 +254,20 @@ def adb(folder):
 
 
 def gradle(project, task, rows, cols):
-    """task: build, install, clean, connect (to the robot, over Wi-Fi), or the words the user typed after gradlew."""
+    """task: build, robot (compile, install and start), clean, connect (to the robot, over Wi-Fi), or the words the user typed after gradlew."""
     folder = gradle_folder(project.root)
     if not folder:
         raise ProjectError("This project has no Gradle (gradlew). Open the whole FtcRobotController folder.")
-    if task == "connect":
-        program = adb(folder)
+    program = adb(folder)
+    if task in ("connect", "robot"):
         if not program:
-            raise ProjectError("adb was not found. It comes with Android Studio (Settings > Android SDK > Platform-Tools).")
+            raise ProjectError("adb, which talks to the robot, was not found. It comes with Android Studio (Settings > Android SDK > Platform-Tools).")
+    if task == "connect":
         return Terminal([program, "connect", ROBOT], folder, rows, cols)
-    module = project.module or project.root
-    if task in GRADLE:
-        inner = module.relative_to(folder).parts
+    inner = (project.module or project.root).relative_to(folder).parts
+    if task == "robot":
+        words = []
+    elif task in GRADLE:
         words = [":" + ":".join((*inner, GRADLE[task])) if inner and task != "clean" else GRADLE[task]]
     else:
         words = task.split()
@@ -278,6 +280,8 @@ def gradle(project, task, rows, cols):
         more["ANDROID_HOME"] = str(sdk)
     # Through sh, because the file is often not marked as a program after it was copied or unzipped.
     command = [str(folder / "gradlew.bat")] if os.name == "nt" else ["/bin/sh", str(folder / "gradlew")]
+    if task == "robot":
+        command = [sys.executable, str(Path(__file__).parent / "deploy.py"), program, "".join(":" + x for x in inner), *command]
     return Terminal([*command, *words], folder, rows, cols, more=more)
 
 

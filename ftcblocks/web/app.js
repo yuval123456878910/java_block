@@ -770,7 +770,7 @@ const COMMANDS = {
   gemini: () => Ai.open('gemini'),
   terminal: () => ($('#tools').hidden || Tools.tab !== 'shell' ? Tools.open('shell') : Tools.close()),
   build: () => Tools.gradle('build'),
-  install: () => Tools.gradle('install'),
+  robot: () => Tools.gradle('robot'),
   connect: () => Tools.gradle('connect'),
   clean: () => Tools.gradle('clean'),
   otherTask: () => Tools.other(),

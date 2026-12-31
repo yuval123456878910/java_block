@@ -15,7 +15,7 @@ const Tools = {
     Gradle.button.remove();
     this.missing = el('p', {className: 'bad', hidden: true}, 'This project has no Gradle (the file gradlew). Open the whole FtcRobotController folder.');
     Gradle.intro.append(this.missing);
-    this.bar = el('div', {className: 'tools-bar'}, button('Build', () => this.gradle('build'), 'Checks that the code compiles'), button('Install on robot', () => this.gradle('install'), 'Builds the code and puts it on the robot'),
+    this.bar = el('div', {className: 'tools-bar'}, button('Compile to robot', () => this.gradle('robot'), 'Compiles the code, puts it on the robot and restarts the robot app'), button('Only compile', () => this.gradle('build'), 'Checks that the code compiles'),
       button('Connect over Wi-Fi', () => this.gradle('connect'), 'This computer has to be on the Wi-Fi of the Control Hub'), button('Clean', () => this.gradle('clean')), button('Other task…', () => this.other()));
     this.stop = button('Stop', () => api('term_stop', {which: this.tab}), 'Ends what is running');
     $('#tools').replaceChildren(el('div', {id: 'tools-split', className: 'edge', role: 'separator', 'aria-label': 'Resize the terminal'}),
@@ -61,8 +61,10 @@ const Tools = {
     await this.open('gradle');
     if (!this.missing.hidden) return;
     if (Gradle.running) throw new Error('Gradle is still busy. Wait for it, or press Stop.');
+    if (S_.path) await settle();   // build what is on the screen
     await Gradle.start(false, {task});
-    status({build: 'Building…', install: 'Building and installing…', connect: 'Connecting to the robot…'}[task] || 'Gradle is running…');
+    if (task === 'robot') Gradle.focus();   // it may ask something
+    status({build: 'Building…', robot: 'Compiling for the robot…', connect: 'Connecting to the robot…'}[task] || 'Gradle is running…');
   },
 
   async other() {

@@ -42,8 +42,9 @@ browser instead. `--browser` does the same anywhere.
   **Rules are tests too:** a function with an `ensure` block is in the list by itself. The app tries up to about 3000 inputs (numbers from -1000 to 1000,
   or the range you write, such as `0 to 10`, and the gamepad parts it uses) and shows one that breaks the rule, such as `a = 5`.
 - **Terminal** (`` Ctrl+` ``, or **Run > Terminal**): an ordinary terminal at the bottom of the window, in your project folder.
-- **Gradle:** if the project has it (every FtcRobotController project does), the **Run** menu builds the code, installs it on the robot,
-  connects to a Control Hub over Wi-Fi, cleans, or runs another task. It needs Android Studio's Android SDK on this computer.
+- **Gradle:** if the project has it (every FtcRobotController project does), **▶ Compile to robot** saves and compiles the code, finds the robot
+  (USB cable, or the Wi-Fi of a Control Hub), installs it and restarts the robot app, so do not press it while the robot moves. The **Run** menu can
+  also only compile, connect, clean, or run another task. It needs Android Studio's Android SDK on this computer.
 - **Working together (experimental):** **View > Settings > Experimental > Share this project over Wi-Fi** shows an address and a code.
   Others on the same Wi-Fi open the address in a browser, and everybody edits the same code at the same time. See below.
 - **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group.
@@ -80,7 +81,7 @@ browser instead. `--browser` does the same anywhere.
   (adding an `else`, or an argument) rewrites that block's own line in the standard layout.
 - Java without a block of its own shows as a grey “Java” block that you can click and edit.
 - While the Java has a syntax error the blocks pause, and come back when it is fixed.
-- The editor checks syntax only. **Run > Build** or Android Studio finds the other mistakes.
+- The editor checks syntax only. **Run > Only compile** or Android Studio finds the other mistakes.
 - If Android Studio changes the open file, it is reloaded; if both changed, you are asked which to keep.
 - The first time a file is changed in a session, the original is copied to `.ftcblocks/backups` in your home folder.
 
@@ -142,6 +143,7 @@ which may use it to improve its products when the key is used for free. Nothing 
 | `ftcblocks/refactor.py` | Renaming variables, methods and classes |
 | `ftcblocks/skill/SKILL.md`, `ftcblocks/check.py`, `ftcblocks/check_blocks.py` | The skill that teaches agents to make blocks, and the check they run |
 | `ftcblocks/terminal.py` | The terminal that runs the user's own Claude Code, Codex or Antigravity, and installs the last two |
+| `ftcblocks/deploy.py` | Compile to robot: compiles, finds the robot, installs and starts the app |
 | `ftcblocks/share.py` | Sharing over Wi-Fi: joining, what guests may do, putting two people's changes together |
 | `ftcblocks/asks.py`, `ftcblocks/ask_edit.py` | Asking before an AI changes an open file, and the hook that Claude Code runs |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |
