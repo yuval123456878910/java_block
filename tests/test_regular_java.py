@@ -134,3 +134,14 @@ def test_an_import_above_the_first_line_gets_its_own_line(first):
     top["inputs"]["BODY"]["block"].insert(0, dict(type="java_import", fields=dict(NAME="java.util.List")))
     out = convert.blocks_to_java(top, reg)
     assert out.startswith("import java.util.List;\n") and out.endswith(first)
+
+
+@pytest.mark.parametrize("common", [False, True])
+def test_parse_int_is_always_in_the_menu(common):
+    app = App()
+    app.registry = convert.Registry(common=common)
+    text = str(app.api_blocks()["palette"]["text"])
+    assert "common_int" in text and "common_double" in text
+    java = 'class A { int a = Integer.parseInt("12"); }'
+    top, _ = convert.java_to_blocks(java, app.registry)
+    assert "common_int" in str(top) and convert.blocks_to_java(top, app.registry) == java

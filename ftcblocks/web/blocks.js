@@ -57,6 +57,25 @@ class NameField extends Blockly.FieldDropdown {
   }
 }
 
+/** Keeps an open list inside the window, with a scroll bar if it is too long. It may lie over other panes, such as the terminal. */
+function fitList() {
+  const box = $('.blocklyDropDownDiv'), content = $('.blocklyDropDownContent'), gap = 8;
+  const r = box.getBoundingClientRect(), extra = r.height - content.offsetHeight;
+  const top = Math.max(gap, Math.min(r.top, innerHeight - gap - Math.min(r.height, 200)));   // room for some choices at least
+  const room = innerHeight - gap - top;
+  if (top !== r.top) {
+    box.style.top = parseFloat(box.style.top) + top - r.top + 'px';
+    $('.blocklyDropDownArrow').style.display = 'none';
+  }
+  if (r.height > room) content.style.height = room - extra + 'px';
+  $('.blocklyMenuItemHighlight', content)?.scrollIntoView({block: 'nearest'});
+}
+const showList = Blockly.FieldDropdown.prototype.showEditor_;
+Blockly.FieldDropdown.prototype.showEditor_ = function(...args) {
+  showList.apply(this, args);
+  if (Blockly.DropDownDiv.isVisible()) fitList();
+};
+
 /** Longer text: shows a summary, opens an editor window when clicked. */
 class CodeField extends Blockly.Field {
   constructor(value) {

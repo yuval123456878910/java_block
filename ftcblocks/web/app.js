@@ -905,6 +905,7 @@ function setUp() {
       startScale: theme().zoom || .95, maxScale: 2, minScale: .3},
     move: {wheel: true, scrollbars: true, drag: true},
   });
+  Blockly.common.setParentContainer(document.body);   // where lists open. Inside the block area, the panes around it would cut long ones off
   ws.getFlyout().getFlyoutScale = () => Sizes.now.blocks / 100;   // zooming the code leaves the menu of blocks as it is
   ws.registerToolboxCategoryCallback('VARIABLES', variableBlocks);
   ws.registerToolboxCategoryCallback('METHODS', methodBlocks);

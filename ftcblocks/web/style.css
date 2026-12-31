@@ -136,6 +136,7 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .blocklyHtmlInput { font-family: var(--block-font); min-height: 0; box-shadow: none; padding: 0 2px; margin: 0; }
 .blocklyWidgetDiv, .blocklyDropDownDiv, .blocklyTooltipDiv { z-index: 70; }
 .blocklyWidgetDiv .blocklyMenu, .blocklyDropDownDiv { border: 1px solid var(--list-line) !important; border-radius: 0; background: var(--list) !important; }
+.blocklyDropDownContent .blocklyMenu { scrollbar-width: auto; scrollbar-color: var(--dim) transparent; overscroll-behavior: contain; }
 .blocklyMenu.blocklyMenu .blocklyMenuItem.blocklyMenuItem { background: none; color: var(--text); }   /* 7.css makes every choice of a list blue */
 .blocklyMenu.blocklyMenu .blocklyMenuItemHighlight.blocklyMenuItem { background: var(--pick); color: var(--pick-text); }
 .blocklyMenu.blocklyMenu .blocklyMenuItemDisabled.blocklyMenuItem { color: var(--off); }
