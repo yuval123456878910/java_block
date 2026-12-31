@@ -80,6 +80,17 @@ def _classes(root):
     return out
 
 
+def main_class(text):
+    """The class whose main method starts the program, as java wants its name (package.Outer$Inner), or None."""
+    root = parse(text).root_node
+    package = next((_text(n)[7:-1].strip() + "." for n in root.named_children if n.type == "package_declaration"), "")
+    for name, cls in _classes(root):
+        for m in _body(cls).named_children:
+            if m.type == "method_declaration" and _text(m.child_by_field_name("name")) == "main" and re.match(r"[^({]*\bstatic\b[^({]*\bvoid\s+main\s*\(\s*(?:final\s+)?String\b", _text(m)):
+                return package + name.replace(".", "$")
+    return None
+
+
 def _params(method):
     out = []
     for p in method.child_by_field_name("parameters").named_children:

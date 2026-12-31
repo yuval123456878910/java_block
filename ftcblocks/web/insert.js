@@ -1,10 +1,11 @@
 'use strict';
 // "Insert code": type or paste Java, and it goes into the file as blocks.
 
+/** Name, Java, and true or false if it is only for regular Java or only for robots. */
 const INSERT_PARTS = [
-  ['Function', 'private double myFunction(double x) {\n    return x * 2;\n}'], ['Print', 'System.out.println("Hello");'], ['Show on Driver Station', 'telemetry.addData("Name", "value");\ntelemetry.update();'],
+  ['Function', 'private double myFunction(double x) {\n    return x * 2;\n}'], ['Print', 'System.out.println("Hello");'], ['Show on Driver Station', 'telemetry.addData("Name", "value");\ntelemetry.update();', false],
   ['Join text', 'String text = "Speed: " + 5;'], ['Find', 'int place = "robot".indexOf("bot");'], ['Contains', 'if ("robot".contains("bot")) {\n}'],
-  ['List', 'List<String> items = new ArrayList<>();\nitems.add("a");'], ['If', 'if (gamepad1.a) {\n}'], ['Loop', 'for (int i = 0; i < 10; i++) {\n}'], ['Wait', 'sleep(500);']];
+  ['List', 'List<String> items = new ArrayList<>();\nitems.add("a");'], ['If', 'if (gamepad1.a) {\n}', false], ['If', 'if (1 < 2) {\n}', true], ['Loop', 'for (int i = 0; i < 10; i++) {\n}'], ['Wait', 'sleep(500);', false]];
 
 /** Where commands can go: under the selected block, or at the end of a function. */
 function insertPlaces() {
@@ -27,7 +28,7 @@ async function insertDialog() {
   const error = el('p', {className: 'bad', hidden: true});
   const java = el('textarea', {rows: 9, spellcheck: false, className: 'code', 'aria-label': 'Java', placeholder: 'Write or paste Java here'});
   const where = el('select', {'aria-label': 'Where'}, out.map((p, i) => el('option', {value: i}, p.name)));
-  const parts = el('div', {className: 'parts'}, INSERT_PARTS.map(([name, text]) => el('button', {type: 'button', onclick: () => {
+  const parts = el('div', {className: 'parts'}, INSERT_PARTS.filter(([, , regular]) => regular === undefined || regular === S_.project.regular).map(([name, text]) => el('button', {type: 'button', onclick: () => {
     const before = java.value.slice(0, java.selectionStart);
     java.setRangeText((before && !before.endsWith('\n') ? '\n' : '') + text + '\n', java.selectionStart, java.selectionEnd, 'end');
     java.focus();

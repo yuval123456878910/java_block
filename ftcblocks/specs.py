@@ -487,6 +487,20 @@ PALETTE = {
     "raw": ["int x = 0, y = 0;", "synchronized (this) {\n}", "@e (char) 65"],
 }
 
+# What a regular Java project has in the menu instead: the same without anything of a robot.
+_FOR_JAVA = {"com.qualcomm.robotcore.hardware.DcMotor": "java.util.Scanner", "HardwareMap hardwareMap": "String name", "gamepad1.left_bumper": "1 > 2"}
+
+
+def _for_java(item):
+    for a, b in _FOR_JAVA.items() if isinstance(item, str) else ():
+        item = item.replace(a, b)
+    return item
+
+
+JAVA_PALETTE = {k: [_for_java(x) for x in v] for k, v in PALETTE.items() if CATEGORIES[k][2] != "ftc" or k == "rules"}
+JAVA_PALETTE["structure"].insert(1, "@m public class Main {\n    public static void main(String[] args) {\n    }\n}")
+JAVA_PALETTE["methods"].insert(0, "@m public static void main(String[] args) {\n}")
+
 # Simple class name -> import, offered automatically when a block needs it.
 KNOWN_IMPORTS = {q.rsplit(".", 1)[1]: q for q in """
 com.qualcomm.robotcore.eventloop.opmode.Autonomous com.qualcomm.robotcore.eventloop.opmode.Disabled
@@ -514,5 +528,5 @@ org.firstinspires.ftc.vision.VisionPortal org.firstinspires.ftc.vision.apriltag.
 org.firstinspires.ftc.vision.apriltag.AprilTagProcessor
 java.util.function.DoubleUnaryOperator java.util.function.IntUnaryOperator java.util.function.LongUnaryOperator
 java.util.function.UnaryOperator java.util.ArrayList java.util.List java.util.Locale java.util.Map java.util.HashMap java.util.Arrays java.util.Collections java.util.Random
-java.util.Set java.util.HashSet
+java.util.Set java.util.HashSet java.util.Scanner
 """.split()}

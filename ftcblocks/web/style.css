@@ -49,7 +49,7 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .pane-tools { display: flex; gap: 4px; padding: 6px; background: var(--panel); border-bottom: 1px solid var(--line-soft); }
 .pane-tools button { flex: 1; min-width: 0; }
 #ai .pane-tools, #side .pane-tools { flex-wrap: wrap; }
-#side #to-robot { flex: 1 0 100%; }
+#side :is(#to-robot, #run-program) { flex: 1 0 100%; }
 #ai .pane-tools button { flex: 1 0 30%; }
 .term-intro code { display: block; padding: 6px; border: 1px solid var(--line-soft); background: var(--code); overflow-wrap: anywhere; user-select: text; }
 #tree { flex: 1; overflow: auto; padding: 6px 4px; }
@@ -316,6 +316,9 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 #share-form .row { align-items: center; gap: 8px; margin: 6px 0; }
 #join-code { text-transform: uppercase; letter-spacing: .2em; }
 html[data-guest] :is(.host, [data-do=open], [data-do=findConfigs], [data-do=assistant], [data-do=claudeCode], [data-do=codex], [data-do=agy], [data-do=gemini]) { display: none; }
+
+/* regular Java, without a robot */
+html[data-regular] .ftc, html:not([data-regular]) .regular { display: none !important; }
 
 /* an AI asks to change a file */
 #ask { position: fixed; right: 18px; bottom: 44px; width: min(480px, calc(100vw - 36px)); z-index: 60; }

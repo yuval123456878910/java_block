@@ -16,6 +16,13 @@ install its packages; after that everything except the AI assistant works offlin
 Then choose **Open…** and pick your `FtcRobotController` folder. To look around first, open
 `examples/DemoRobot`.
 
+**Without a robot:** choose **File > New Java project (no robot)…** for regular Java, or open any folder with Java files. The robot
+blocks, menus and the Robot Configuration are left out, the Common tab (print, lists, text) is on, and **▶ Run program** (`Ctrl+Enter`) compiles
+and runs the open program on your computer, in a tab at the bottom where it can also ask for input. It needs a JDK, for example from
+[adoptium.net](https://adoptium.net/) (Android Studio brings one too). Jar files in a `lib` folder can be used; libraries that Maven or Gradle
+download cannot. The app sees by itself which kind a project is: it is a robot project if it has a `TeamCode` folder, a robot configuration
+or code that uses the FTC SDK.
+
 On Linux the window needs Qt (`.venv/bin/pip install "pywebview[qt]"`). Without it, the app opens in your
 browser instead. `--browser` does the same anywhere.
 
@@ -147,6 +154,7 @@ which may use it to improve its products when the key is used for free. Nothing 
 | --- | --- |
 | `ftcblocks/specs.py` | The blocks. An FTC block is one line: its text and a Java template |
 | `ftcblocks/convert.py` | Java to blocks (tree-sitter) and blocks to Java |
+| `ftcblocks/run_java.py` | Compiles and runs a program of a regular Java project |
 | `ftcblocks/config.py` | Robot configuration XML, following the FTC SDK |
 | `ftcblocks/ai.py` | The assistant: talking to Claude, its tools, accepting and undoing changes |
 | `ftcblocks/gemini.py` | The same assistant with Google's Gemini |

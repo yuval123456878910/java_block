@@ -230,18 +230,18 @@ async function settingsDialog() {
       await useBlocks(got);
     });
   })});
-  const common = el('input', {type: 'checkbox', id: 'set-common', checked: S_.info.common, onchange: () => guard(async () => {
+  const common = el('input', {type: 'checkbox', id: 'set-common', checked: S_.info.common, disabled: !!S_.project?.regular, onchange: () => guard(async () => {
     await queue(async () => useBlocks(await api('settings', {common: common.checked})));
     showPalette(common.checked ? 'common' : S_.tab);
   })});
   const blocks = el('div', {role: 'tabpanel', hidden: true},
-    el('div', {}, common, el('label', {htmlFor: 'set-common'}, 'Common functions')),
+    el('div', {}, common, el('label', {htmlFor: 'set-common'}, S_.project?.regular ? 'Common functions (always on for regular Java)' : 'Common functions')),
     el('p', {className: 'hint'}, 'Adds a Common tab to the block menu with the functions people use most in Java: print, join, find, contains and replace for text; '
       + 'add, get, remove and sort for lists; maps, random numbers and the time. The import a block needs is added by itself.'));
   const experimental = el('div', {id: 'set-experimental', role: 'tabpanel', hidden: true},
     el('p', {}, 'New things that may still change. They are off until you turn them on.'),
     el('div', {}, rules, el('label', {htmlFor: 'set-rules'}, 'Rules')),
-    el('p', {className: 'hint'}, 'Adds a Rules group to the block menu, on the FTC tab. “ensure: <return> > 10” at the top of a function checks everything the function returns, and is tested with many inputs in Edit > Tests. '
+    el('p', {className: 'hint'}, 'Adds a Rules group to the block menu, on the FTC tab (in regular Java on the Java tab). “ensure: <return> > 10” at the top of a function checks everything the function returns, and is tested with many inputs in Edit > Tests. '
       + '“allow if” and “only continue if” return only if a condition matches. '
       + 'You can also give your own blocks rules in the My blocks window: where a block may go, whether it may be used only once, and which values it accepts. '
       + 'A block that breaks a rule does not snap in, and Java that breaks one gets a warning. The Java itself is never changed.'),

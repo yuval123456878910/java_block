@@ -6,6 +6,7 @@ typed and the text that comes back.
 
 import atexit
 import base64
+import hashlib
 import json
 import os
 import re
@@ -221,6 +222,28 @@ def shell(folder, rows, cols):
     else:
         program = next((s for s in (os.environ.get("SHELL"), "/bin/bash", "/bin/sh") if s and os.access(s, os.X_OK)), "/bin/sh")
     return Terminal([program], folder, rows, cols)
+
+
+# ---- a regular Java program
+
+def java_program(project, rel, out):
+    """The command that compiles and runs a Java file. If it has no main, the only other file that has one is used. out: where the classes go."""
+    java = testing.find_java()
+    if not java:
+        raise ProjectError("Running a program needs Java. Install a JDK (for example from adoptium.net), then try again.")
+    texts = project.texts()
+    name = testing.main_class(texts[rel]) if rel in texts else None
+    if not name:
+        others = {k: n for k, v in texts.items() if (n := testing.main_class(v))}
+        if not others:
+            raise ProjectError("No file of this project has “public static void main(String[] args)”, where a program starts. New… > Program makes one.")
+        if len(others) > 1:
+            raise ProjectError("The open file has no main method. Open the program you want to run: " + ", ".join(k.rsplit("/", 1)[-1] for k in others) + ".")
+        rel, name = next(iter(others.items()))
+    out = out / (hashlib.sha1(str(project.root).encode()).hexdigest()[:16])
+    libraries = [p for p in (project.java_dir.parent / "resources", project.java_dir) if p.is_dir()]
+    libraries += [p / "*" for p in (project.root / "lib", project.root / "libs") if p.is_dir()]
+    return [sys.executable, str(Path(__file__).parent / "run_java.py"), str(java), str(project.java_dir), str(out), str(project.root / rel), name, *map(str, libraries)]
 
 
 # ---- Gradle, which turns the project into the app on the robot

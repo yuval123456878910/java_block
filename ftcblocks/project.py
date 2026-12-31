@@ -1,4 +1,4 @@
-"""Finding, reading and writing the files of an FTC (TeamCode) project."""
+"""Finding, reading and writing the files of a project: an FTC (TeamCode) one, or regular Java."""
 
 import hashlib
 import json
@@ -130,6 +130,32 @@ public class {name} {
 }
 
 
+# For a project that has nothing to do with a robot. Without a package, the first line goes.
+NEW_JAVA_FILES = {
+    "main": ("Program (with main)", """package {package};
+
+public class {name} {
+    public static void main(String[] args) {
+        System.out.println("Hello");
+    }
+}
+"""),
+    "class": NEW_FILES["class"],
+    "interface": ("Interface", """package {package};
+
+public interface {name} {
+}
+"""),
+    "enum": ("Enum (a list of choices)", """package {package};
+
+public enum {name} {
+    FIRST, SECOND;
+}
+"""),
+}
+FTC_CODE = re.compile(rb"\b(?:com\.qualcomm\.|org\.firstinspires\.)")
+
+
 # hardwareMap.get(DcMotor.class, "arm") and hardwareMap.dcMotor.get("arm")
 HARDWARE = re.compile(r'\bhardwareMap\s*\.\s*(?:get\(\s*([\w.]+)\.class\s*,|(\w+)\s*\.\s*get\()\s*"([^"\\\n]+)"')
 MAPS = dict(dcMotor="DcMotor", servo="Servo", crservo="CRServo", touchSensor="TouchSensor", colorSensor="ColorSensor",
@@ -192,9 +218,39 @@ class Project:
         self.module = next((m for m in (root / "TeamCode", root) if (m / "src/main/java").is_dir()), None)
         self.xml_dir = (self.module or root) / "src/main/res/xml"
         self.java_dir = self.module / "src/main/java" if self.module else root
+        if not self.module and (root / "src").is_dir() and all(p.is_relative_to(root / "src") for p in self.java_files()):
+            self.java_dir = root / "src"   # packages start there
         if not self.java_files():
             if self.module is None:
-                raise ProjectError("No Java files here. Open the FtcRobotController folder, or its TeamCode folder.")
+                raise ProjectError("No Java files here. Open the FtcRobotController folder, or its TeamCode folder. For regular Java, use File > New Java project.")
+        self.regular = not self._is_ftc()
+        self.kinds = NEW_JAVA_FILES if self.regular else NEW_FILES
+
+    @classmethod
+    def new_java(cls, folder, name):
+        """Makes the folder of a regular Java project, with a first program in it."""
+        name, home = name.strip(), Path(folder).expanduser()
+        if not folder or not home.is_dir():
+            raise ProjectError("That folder does not exist.")
+        if not re.fullmatch(r"\w(?:[\w .-]*[\w-])?", name):
+            raise ProjectError("A project name may only use letters, digits, spaces, _, - and dots, and starts with a letter or digit.")
+        root = home / name
+        if root.exists() and (not root.is_dir() or any(root.iterdir())):
+            raise ProjectError(f"“{name}” already exists there. Choose another name, or open it with File > Open project.")
+        write_atomic(root / "src/Main.java", cls._new_text(NEW_JAVA_FILES["main"][1], "Main", "").encode())
+        return cls(root)
+
+    def _is_ftc(self):
+        """Whether this is robot code. Without any sign of that, it is regular Java."""
+        if (self.root / "TeamCode").is_dir() or self.root.name == "TeamCode" or self.configs():
+            return True
+        for p in self.java_files():
+            try:
+                if FTC_CODE.search(p.read_bytes()):
+                    return True
+            except OSError:
+                pass
+        return False
 
     # ---- paths
 
@@ -253,11 +309,14 @@ class Project:
         files = [self.rel(p) for p in self.java_files()]
         base = self.rel(self.java_dir)
         return dict(root=str(self.root), name=self.root.name, java=files, base="" if base == "." else base,
+                    regular=self.regular, kinds={k: v[0] for k, v in self.kinds.items()},
                     configs=[self.rel(p) for p in self.configs()], devices=self.devices(), packages=self.packages())
 
     def packages(self):
         dirs = sorted({p.parent.relative_to(self.java_dir).as_posix().replace("/", ".") for p in self.java_files()})
         dirs = [d for d in dirs if d != "."]
+        if self.regular:
+            return ["", *dirs]
         team = "org.firstinspires.ftc.teamcode"
         return dirs if team in dirs else [team] + dirs
 
@@ -308,14 +367,22 @@ class Project:
         else:
             if not re.fullmatch(r"[A-Za-z_]\w*", name):
                 raise ProjectError("A class name may only use letters, digits and _, and starts with a letter.")
-            if not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", package):
+            if not (self.regular and not package) and not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", package):
                 raise ProjectError("That is not a valid package name.")
-            p = self.java_dir.joinpath(*package.split("."), f"{name}.java")
-            text = NEW_FILES[kind][1].replace("{name}", name).replace("{package}", package)
+            if kind not in self.kinds:
+                raise ProjectError("Unknown kind of file.")
+            p = self.java_dir.joinpath(*package.split(".") if package else (), f"{name}.java")
+            text = self._new_text(self.kinds[kind][1], name, package)
         if p.exists():
             raise ProjectError(f"{p.name} already exists.")
         write_atomic(p, text.encode())
         return self.rel(p)
+
+    @staticmethod
+    def _new_text(text, name, package):
+        if not package:
+            text = text.replace("package {package};\n\n", "")
+        return text.replace("{name}", name).replace("{package}", package)
 
     def delete(self, rel):
         """Removes a Java file or robot configuration, after a backup."""

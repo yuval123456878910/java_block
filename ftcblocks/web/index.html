@@ -18,10 +18,11 @@
   <li role="menuitem" tabindex="0" aria-haspopup="true">File
     <ul role="menu">
       <li role="menuitem"><button data-do="open">Open project… <span>Ctrl+O</span></button></li>
+      <li role="menuitem" class="host"><button data-do="newJava">New Java project (no robot)…</button></li>
       <li role="menuitem"><button data-do="new">New Java file…</button></li>
-      <li role="menuitem"><button data-do="newConfig">New robot configuration…</button></li>
-      <li role="menuitem"><button data-do="findConfigs">Find robot configurations in a folder…</button></li>
-      <li role="menuitem"><button data-do="combine">Combine OpModes into one file…</button></li>
+      <li role="menuitem" class="ftc"><button data-do="newConfig">New robot configuration…</button></li>
+      <li role="menuitem" class="ftc"><button data-do="findConfigs">Find robot configurations in a folder…</button></li>
+      <li role="menuitem" class="ftc"><button data-do="combine">Combine OpModes into one file…</button></li>
       <li role="menuitem"><button data-do="save">Save <span>Ctrl+S</span></button></li>
       <li role="menuitem"><button data-do="working">I’m working on this file <span id="work-state"></span></button></li>
       <li role="menuitem"><button data-do="deleteFile">Delete this file…</button></li>
@@ -49,7 +50,7 @@
       <li role="menuitem"><button data-do="viewBoth">Blocks and Java</button></li>
       <li role="menuitem"><button data-do="viewBlocks">Blocks only</button></li>
       <li role="menuitem"><button data-do="viewJava">Java only</button></li>
-      <li role="menuitem"><button data-do="collapseClasses">Collapse OpModes</button></li>
+      <li role="menuitem" class="ftc"><button data-do="collapseClasses">Collapse OpModes</button></li>
       <li role="menuitem"><button data-do="collapse">Collapse methods</button></li>
       <li role="menuitem"><button data-do="expand">Expand everything</button></li>
       <li role="menuitem"><button data-do="top">Go to the top</button></li>
@@ -59,12 +60,13 @@
   </li>
   <li role="menuitem" tabindex="0" aria-haspopup="true" class="host">Run
     <ul role="menu">
-      <li role="menuitem"><button data-do="robot">Compile to robot</button></li>
-      <li role="menuitem"><button data-do="build">Only compile</button></li>
-      <li role="menuitem"><button data-do="robotLog">Robot log (errors)</button></li>
-      <li role="menuitem"><button data-do="connect">Connect to the robot over Wi-Fi</button></li>
-      <li role="menuitem"><button data-do="clean">Clean</button></li>
-      <li role="menuitem"><button data-do="otherTask">Other Gradle task…</button></li>
+      <li role="menuitem" class="regular"><button data-do="runProgram">Run program <span>Ctrl+Enter</span></button></li>
+      <li role="menuitem" class="ftc"><button data-do="robot">Compile to robot</button></li>
+      <li role="menuitem" class="ftc"><button data-do="build">Only compile</button></li>
+      <li role="menuitem" class="ftc"><button data-do="robotLog">Robot log (errors)</button></li>
+      <li role="menuitem" class="ftc"><button data-do="connect">Connect to the robot over Wi-Fi</button></li>
+      <li role="menuitem" class="ftc"><button data-do="clean">Clean</button></li>
+      <li role="menuitem" class="ftc"><button data-do="otherTask">Other Gradle task…</button></li>
       <li role="menuitem"><button data-do="terminal">Terminal <span>Ctrl+`</span></button></li>
     </ul>
   </li>
@@ -80,7 +82,8 @@
     <h2>Project</h2>
     <div class="pane-tools">
       <button data-do="open">Open…</button><button data-do="new">New…</button><button data-do="assistant" id="ai-open" aria-expanded="false">AI</button>
-      <button data-do="robot" id="to-robot" class="host" title="Compiles the code, puts it on the robot and restarts the robot app">▶ Compile to robot</button>
+      <button data-do="robot" id="to-robot" class="host ftc" title="Compiles the code, puts it on the robot and restarts the robot app">▶ Compile to robot</button>
+      <button data-do="runProgram" id="run-program" class="host regular" title="Compiles the open program and runs it on this computer">▶ Run program</button>
     </div>
     <div id="tree" class="has-scrollbar"></div>
   </aside>
@@ -89,7 +92,7 @@
   <section class="tabs" id="work">
     <menu role="tablist" aria-label="Views">
       <button role="tab" id="tab-code" aria-controls="view-code" aria-selected="true">Code</button>
-      <button role="tab" id="tab-config" aria-controls="view-config" aria-selected="false">Robot Configuration</button>
+      <button role="tab" id="tab-config" class="ftc" aria-controls="view-config" aria-selected="false">Robot Configuration</button>
     </menu>
 
     <article role="tabpanel" id="view-code" aria-labelledby="tab-code">

@@ -75,9 +75,10 @@ function toolbox(tab) {
 }
 
 function showPalette(tab) {
-  if (tab === 'common' && !S_.info.common) tab = 'java';
+  const tabs = TABS.filter(([id]) => (id !== 'common' || S_.info.common) && (id !== 'ftc' || !S_.project?.regular));
+  if (!tabs.some(([id]) => id === tab)) tab = 'java';
   S_.tab = tab;
-  $('#palette-tabs').replaceChildren(...TABS.filter(([id]) => id !== 'common' || S_.info.common).map(([id, name, colour]) => el('button', {
+  $('#palette-tabs').replaceChildren(...tabs.map(([id, name, colour]) => el('button', {
     role: 'tab', 'aria-selected': String(id === tab), style: `--tab:${colour}`, onclick: () => showPalette(id)}, name)));
   ws.updateToolbox(toolbox(tab));
   document.querySelectorAll('.blocklyToolboxCategory').forEach((row, i) => {
@@ -488,6 +489,9 @@ function drawTree() {
 function useProject(got) {
   S_.info = {...S_.info, ...got};
   S_.project = got.project;
+  const regular = !!got.project?.regular;
+  if (regular !== 'regular' in document.documentElement.dataset) S_.tab = regular ? 'java' : 'ftc';
+  document.documentElement.toggleAttribute('data-regular', regular);   // hides what is for robots
   Env.nameKinds = S_.info.nameKinds;
   Env.devices = got.project?.devices || [];
   defineBlocks(S_.info.specs);
@@ -544,11 +548,17 @@ async function deleteFile(path) {
 async function openProject(path) {
   if (!path) return;
   await settle();
-  const got = await api('open', {path});
+  await showProject(await api('open', {path}));
+}
+
+/** After the server opened another project. */
+async function showProject(got) {
   closeFile();
   Cfg.close();
   Env.hardware = [];
   useProject(got);
+  showView('code');
+  Tools.close();
   Ai.reset();
   [...Terms, ...Tools.all].forEach((t) => t.reset());
   document.title = got.project.name + ' - FTC Blocks';
@@ -584,7 +594,27 @@ async function chooseFolder(title, text, button) {
   [[button, () => path.value], ['Cancel', null]], 520);
 }
 
-const chooseProject = async () => openProject(await chooseFolder('Open project', 'Choose your FtcRobotController (or TeamCode) folder.', 'Open this folder'));
+const chooseProject = async () => openProject(await chooseFolder('Open project', 'Choose your FtcRobotController (or TeamCode) folder, or any folder with Java files.', 'Open this folder'));
+
+/** Regular Java, without a robot: a new folder with a first program in it. */
+async function newJavaProject() {
+  const folder = await chooseFolder('New Java project', 'Choose where to put it. The project gets a folder of its own in there.', 'Put it here');
+  if (!folder) return;
+  await settle();
+  const name = el('input', {type: 'text', spellcheck: false, value: 'MyJavaProject'});
+  const error = el('p', {className: 'bad wide', hidden: true});
+  const got = await dialog('New Java project', el('div', {className: 'form'}, el('label', {}, 'Name'), name, el('p', {className: 'hint wide'}, 'In ' + folder), error), [['Create', async () => {
+    try {
+      return await api('new_java', {folder, name: name.value});
+    } catch (e) {
+      error.hidden = false;
+      error.textContent = e.message;
+    }
+  }], ['Cancel', null]]);
+  if (!got) return;
+  await showProject(got);
+  await openFile(got.project.java[0]);
+}
 
 function needProject() {
   if (!S_.project) throw new Error('Open a project first.');
@@ -594,9 +624,9 @@ async function newFile(kind) {
   needProject();
   await settle();
   const config = kind === 'config';
-  const type = el('select', {}, Object.entries(S_.info.kinds).map(([k, v]) => el('option', {value: k}, v)));
-  const name = el('input', {type: 'text', spellcheck: false, value: config ? 'robot' : 'MyOpMode'});
-  const pkg = el('select', {}, S_.project.packages.map((p) => el('option', {value: p, selected: p === 'org.firstinspires.ftc.teamcode'}, p)));
+  const type = el('select', {}, Object.entries(S_.project.kinds).map(([k, v]) => el('option', {value: k}, v)));
+  const name = el('input', {type: 'text', spellcheck: false, value: config ? 'robot' : S_.project.regular ? 'MyClass' : 'MyOpMode'});
+  const pkg = el('select', {}, S_.project.packages.map((p) => el('option', {value: p, selected: p === 'org.firstinspires.ftc.teamcode'}, p || '(none)')));
   const error = el('p', {className: 'bad wide', hidden: true});
   const got = await dialog(config ? 'New robot configuration' : 'New Java file', el('div', {className: 'form'},
     config ? null : [el('label', {}, 'Kind'), type],
@@ -711,11 +741,11 @@ function drawWelcome() {
   w.hidden = !!S_.path;
   const p = S_.project;
   w.replaceChildren(...[
-    el('h1', {}, p ? p.name : 'Program your FTC robot with blocks and Java'),
-    el('p', {}, p ? 'Choose a file on the left, or start a new one.' : 'Open the FtcRobotController folder you use in Android Studio. Everything you build with blocks is written to your Java files as you go.'),
+    el('h1', {}, p ? p.name : 'Program with blocks and Java'),
+    el('p', {}, p ? 'Choose a file on the left, or start a new one.' : 'For an FTC robot, open the FtcRobotController folder you use in Android Studio. For regular Java, without a robot, make a new Java project or open a folder with Java files. Everything you build with blocks is written to your Java files as you go.'),
     el('div', {className: 'links'}, p
-      ? [el('button', {onclick: () => run('new')}, 'New Java file…'), el('button', {onclick: () => run('newConfig')}, 'New robot configuration…')]
-      : el('button', {onclick: () => run('open')}, 'Open project…')),
+      ? [el('button', {onclick: () => run('new')}, 'New Java file…'), el('button', {className: 'ftc', onclick: () => run('newConfig')}, 'New robot configuration…')]
+      : [el('button', {onclick: () => run('open')}, 'Open project…'), el('button', {onclick: () => run('newJava')}, 'New Java project (no robot)…')]),
     !p && S_.info.recent.length ? el('div', {className: 'recent'}, el('h2', {}, 'Recent projects'),
       S_.info.recent.map((r) => el('button', {onclick: () => guard(() => openProject(r))}, r))) : null].filter(Boolean));
 }
@@ -743,6 +773,8 @@ const FOLDABLE = ['java_method', 'java_constructor'];
 
 const COMMANDS = {
   open: chooseProject,
+  newJava: newJavaProject,
+  runProgram: () => Tools.run(),
   new: () => newFile('java'),
   newConfig: () => newFile('config'),
   findConfigs: findConfigs,
@@ -919,6 +951,7 @@ function setUp() {
       return;
     }
     if (!(e.ctrlKey || e.metaKey) || $('.shade') || e.target.closest('.term')) return;
+    if (e.key === 'Enter' && S_.project?.regular && !GUEST) { e.preventDefault(); return run('runProgram'); }
     const step = {z: e.shiftKey ? 'redo' : 'undo', y: 'redo'}[e.key.toLowerCase()];
     if (step && !$('#view-config').hidden && !e.target.closest('#ai')) { e.preventDefault(); return Cfg[step](); }
     const key = {',': 'settings', s: 'save', o: 'open', f: 'find', i: 'assistant', k: 'insert', '`': 'terminal'}[e.key.toLowerCase()];

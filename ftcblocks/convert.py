@@ -421,11 +421,14 @@ class Template:
 class Registry:
     """The blocks known for a project: built-in templates plus the user's own."""
 
-    def __init__(self, custom=(), rules=False, common=False):
-        self.rules = rules
+    def __init__(self, custom=(), rules=False, common=False, ftc=True):
+        """ftc: with the blocks for robots."""
+        self.rules, self.ftc = rules, ftc
         self.templates, self.errors = {}, []
         for spec in list(custom) + specs.TEMPLATES:   # the user's blocks win
             if spec["category"] == "rules" and not rules or spec["category"].startswith("common_") and not common:
+                continue
+            if not ftc and (specs.CATEGORIES[spec["category"]][2] == "ftc" and spec["category"] != "rules" or spec["java"][0].startswith("Range.")):
                 continue
             try:
                 self.templates.setdefault(spec["type"], Template(spec))
@@ -1498,8 +1501,8 @@ def template_example(spec):
     return {"stmt": "", "expr": "@e ", "anno": "@m ", "member": "@m "}[spec["shape"]] + java
 
 
-def missing_imports(text, project_classes=()):
-    """Known FTC/Java classes that are used but not imported."""
+def missing_imports(text, project_classes=(), ftc=True):
+    """Known FTC/Java classes that are used but not imported. ftc: False for only those of Java."""
     root = parse(text).root_node
     used, have, stars, package = set(), set(project_classes), set(), ""
     todo = [root]
@@ -1524,5 +1527,5 @@ def missing_imports(text, project_classes=()):
             used.add(n.text.decode().split(".")[0])
             continue
         todo += n.named_children
-    known = specs.KNOWN_IMPORTS
+    known = specs.KNOWN_IMPORTS if ftc else {k: v for k, v in specs.KNOWN_IMPORTS.items() if v.startswith("java.")}
     return sorted(known[u] for u in used - have if u in known and known[u].rsplit(".", 1)[0] not in stars | {package})

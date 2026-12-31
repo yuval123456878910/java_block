@@ -51,3 +51,4 @@ ul[role=menu] { border: 0; padding: 3px; box-shadow: var(--raised); }
 .status-bar-field { border: 0; box-shadow: inset -1px -1px var(--light), inset 1px 1px var(--shadow); }
 .shade > .window { box-shadow: var(--raised), 4px 4px 0 #0004; }
 #cfg-problems, #cfg-side { background: var(--paper); }
+[role=menu] button:not([role=tab], :disabled):is(:hover, :focus-visible) { color: var(--accent-text); }

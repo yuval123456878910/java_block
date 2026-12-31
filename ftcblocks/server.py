@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import ai, asks, combine, config, convert, gemini, refactor, robotlog, share, specs, terminal, testing
-from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, scan_configs, stamp, write_atomic
+from .project import HOME, Project, ProjectError, custom_spec, scan_configs, stamp, write_atomic
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
@@ -71,6 +71,16 @@ class App:
     def dark(self):
         return self.settings["dark"] or self.settings["theme"] in DARK_THEMES
 
+    @property
+    def regular(self):
+        """Whether the project is regular Java, without a robot."""
+        return bool(self.project and self.project.regular)
+
+    @property
+    def common(self):
+        """Regular Java always has the Common tab: printing is in it."""
+        return self.settings["common"] or self.regular
+
     def api_settings(self, **changes):
         write_atomic(HOME / "settings.json", json.dumps(self._clean({**self.settings, **changes})).encode())
         if not {"rules", "common"} & set(changes):
@@ -110,7 +120,7 @@ class App:
                     errors.append(f"One of your blocks could not be loaded: {e}")
         except ProjectError as e:
             errors.append(str(e))
-        self.registry = convert.Registry(custom, self.settings["rules"], self.settings["common"])
+        self.registry = convert.Registry(custom, self.settings["rules"], self.common, not self.regular)
         self.block_errors = errors + self.registry.errors
 
     def api_start(self):
@@ -118,8 +128,11 @@ class App:
         guest = getattr(CALLER, "person", None)
         return dict(project=self.project.info() if self.project else None, recent=[] if guest else self._recent(), home="" if guest else str(Path.home()),
                     guest=guest and guest["name"], sharing=self._sharing(),
-                    kinds={k: v[0] for k, v in NEW_FILES.items()}, native=bool(self.pick_folder),
+                    native=bool(self.pick_folder),
                     sizes=self.settings["sizes"], stay=self.settings["stay"], rules=self.settings["rules"], **self.api_blocks())
+
+    def api_new_java(self, folder, name):
+        return self.api_open(Project.new_java(folder, name).root)
 
     def api_open(self, path):
         self.project = Project(path)
@@ -134,7 +147,7 @@ class App:
         if old and time.time() - old["seen"] < asks.GONE:
             self.host["working"].update(old["files"])
             self.host["seen"] = time.monotonic()
-        if self.shared and not self.project.module:
+        if self.shared and not self._can_share():
             self._stop_sharing()
         self._reload_blocks()
         return dict(project=self.project.info(), **self.api_blocks())
@@ -147,6 +160,10 @@ class App:
             return None
         return dict(code=s.code, name=s.host["name"], urls=[f"http://{a}:{s.server.server_port}" for a in share.addresses()])
 
+    def _can_share(self):
+        """Not a loose folder with some Java in it: guests can add files, and that might be anywhere."""
+        return bool(self.project.module or self.project.java_dir != self.project.root)
+
     def _stop_sharing(self):
         old, self.shared = self.shared, None
         if old:
@@ -157,8 +174,9 @@ class App:
             if not on:
                 self._stop_sharing()
             elif not self.shared:
-                if not self._need().module:
-                    raise ProjectError("Only a project with a TeamCode folder can be shared.")
+                self._need()
+                if not self._can_share():
+                    raise ProjectError("Only a project with a TeamCode or src folder can be shared.")
                 self.host["name"] = share.clean_name(name) or "Host"
                 new = share.Share(self.host)
                 for port in (share.PORT, 0):   # the usual one, so that the address stays the same
@@ -394,12 +412,13 @@ class App:
                 palette.setdefault(cat, []).append(convert.snippet(convert.template_example(spec), reg))
             except (ValueError, IndexError, KeyError) as e:
                 self.block_errors.append(f"{spec['message']}: {e}")
-        for cat, items in specs.PALETTE.items():
-            if cat == "rules" and not self.settings["rules"] or cat.startswith("common_") and not self.settings["common"]:
+        for cat, items in (specs.PALETTE if reg.ftc else specs.JAVA_PALETTE).items():
+            if cat == "rules" and not self.settings["rules"] or cat.startswith("common_") and not self.common:
                 continue
             done = [convert.snippet(j, reg) for j in items]
             palette[cat] = done + palette.get(cat, []) if cat in ("structure", "methods") else palette.get(cat, []) + done
-        return dict(specs=reg.specs(), palette=palette, common=self.settings["common"], categories={k: list(v) for k, v in specs.CATEGORIES.items()},
+        return dict(specs=reg.specs(), palette=palette, common=self.common,
+                    categories={k: [*v[:2], "java" if k == "rules" and not reg.ftc else v[2]] for k, v in specs.CATEGORIES.items()},
                     nameKinds={k: dict(types=sorted(v[0]) if v[0] else None, pattern=v[1].replace("(?i)", "")) for k, v in specs.NAME_KINDS.items()},
                     robot=self._robot_palette(), blockErrors=getattr(self, "block_errors", []),
                     custom=self._custom(), customStamp=getattr(self, "custom_stamp", None), devices={k: list(v) for k, v in config.DEVICES.items()},
@@ -490,7 +509,7 @@ class App:
         text = convert.blocks_to_java(block, self.registry)
         errors = convert.syntax_errors(convert.parse(text).root_node)
         own = {p.stem for p in self.project.java_files()} if self.project else set()
-        return dict(text=text, errors=errors, missing=[] if errors else convert.missing_imports(text, own))
+        return dict(text=text, errors=errors, missing=[] if errors else convert.missing_imports(text, own, self.registry.ftc))
 
     def api_write(self, path, text, stamp):
         if path in self._need().known and stamp != "force":
@@ -546,8 +565,6 @@ class App:
         return dict(stamp=self.project.stamp(path), held=bool(self.asks.held(path)))
 
     def api_create(self, kind, name, package=""):
-        if kind != "config" and kind not in NEW_FILES:
-            raise ProjectError("Unknown kind of file.")
         path = self._need().create(kind, name, package)
         return dict(path=path, project=self.project.info())
 
@@ -563,13 +580,24 @@ class App:
     def api_term_info(self, which):
         if which == "shell":
             return dict(found=True, installer=None)
+        if which == "program":
+            return dict(found=bool(testing.find_java()), installer=None)
         if which == "gradle":
             return dict(found=bool(self.project and terminal.gradle_folder(self.project.root)), installer=None)
         return dict(found=bool(terminal.find(which)), installer=terminal.installer(which))
 
-    def api_term_open(self, which, rows, cols, install=False, task="build"):
-        """Starts a program of terminal.PROGRAMS, its installer, a plain terminal (shell) or Gradle, unless one is running already."""
+    def api_term_open(self, which, rows, cols, install=False, task="build", path=None):
+        """Starts a program of terminal.PROGRAMS, its installer, a plain terminal (shell) or Gradle, unless one is running already.
+
+        program: compiles and runs the Java file `path`; what ran before is stopped.
+        """
         term, skill = self.terms.get(which), None
+        if which == "program":
+            ready = terminal.java_program(self._need(), path, HOME / "run")   # first, so that a mistake leaves the old one alone
+            if term:
+                term.close()
+            self.terms[which] = terminal.Terminal(ready, self.project.root, rows, cols)
+            return dict(skill=None)
         if which in ("shell", "gradle"):
             if not (term and term.running):
                 root = self._need().root
@@ -806,7 +834,7 @@ class Handler(BaseHTTPRequestHandler):
             dark = (f' data-code="{code}"' if code else "") + (f' data-menu="{menu}"' if menu else "") + (' class="dark"' if dark else "") + (' data-guest=""' if self.server.share else "")
             body = body.replace(b"<html ", f'<html data-theme="{name}"{dark} '.encode(), 1)
             if name != THEMES[0]:
-                body = body.replace(b"themes/seven.css", f"themes/{name}.css".encode()).replace(b'<link rel="stylesheet" href="vendor/7css/7.css">\n', b"")
+                body = body.replace(b"themes/seven.css", f"themes/{name}.css".encode()).replace(b'<link rel="stylesheet" href="vendor/7css/7.css">', b"")   # only the tag: on Windows, Git may have saved the file with other line ends
         self._send(200, body, ctype + ("; charset=utf-8" if ctype.startswith("text") else ""))
 
     def do_POST(self):

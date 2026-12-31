@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-from .ai import SYSTEM, TOOLS, AiError, Assistant, _Stopped
+from .ai import SYSTEM, SYSTEM_JAVA, TOOLS, AiError, Assistant, _Stopped
 from .project import HOME, write_atomic
 
 URL = "https://generativelanguage.googleapis.com/v1beta/"
@@ -172,7 +172,7 @@ class Gemini(Assistant):
 
     def _ask(self, client):
         """One request; shows the answer as it arrives. Returns its parts, as Google wants them back, and why it ended."""
-        body = dict(contents=self.messages, systemInstruction=dict(parts=[dict(text=SYSTEM + SAVE)]), tools=[dict(functionDeclarations=[
+        body = dict(contents=self.messages, systemInstruction=dict(parts=[dict(text=(SYSTEM_JAVA if self.project.regular else SYSTEM) + SAVE)]), tools=[dict(functionDeclarations=[
             dict(name=t["name"], description=t["description"], parametersJsonSchema=t["input_schema"]) for t in TOOLS])])
         parts, end = [], None
         self.requests += 1

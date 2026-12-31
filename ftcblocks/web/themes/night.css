@@ -15,7 +15,7 @@
 .dark input[type=checkbox]:checked + label::before { background: var(--c-main); border-color: var(--c-main); }
 .dark input[type=checkbox]:checked + label::after { color: var(--c-on); }
 .dark #menu { background: var(--c-low); color: var(--c-main); border-bottom: 1px solid var(--c-edge); }
-.dark ul[role=menubar] > [role=menuitem]:is(:focus, :focus-within, :hover) { background: var(--c-up); }
+.dark ul[role=menubar] > [role=menuitem]:is(:focus, :focus-within, :hover) { background: var(--c-up); color: var(--c-main); }
 .dark ul[role=menu] { box-shadow: 0 8px 26px #0008; }
 .dark .title-bar { background: var(--c-up); color: var(--c-main); }
 .dark .title-bar-controls button[aria-label] { background: var(--c-edge); color: var(--c-fg); }
