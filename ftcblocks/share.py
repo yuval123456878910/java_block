@@ -1,7 +1,8 @@
 """Sharing the open project with other people on the same Wi-Fi (experimental).
 
 A second web server listens on the network, but only while the user has this switched on. Guests join with a code that is
-shown on the first computer. They may edit the code; everything that runs programs or looks outside the project is refused.
+shown on the first computer. They use a browser, or their own
+FTC Blocks (join.py). They may edit the code; everything that runs programs or looks outside the project is refused.
 """
 
 import difflib
@@ -19,8 +20,9 @@ LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # without those that look alike
 MOST = 12   # guests at the same time
 
 # What a guest may ask for. Anything else, such as terminals, Gradle, tests, the assistants and other folders, is only for the host.
-GUEST = {"start", "refresh", "read", "parse", "typed", "generate", "write", "stamp", "create", "delete", "rename", "rename_class", "rename_file", "copy_file",
-         "opmodes", "combine", "config_read", "config_write", "save_custom", "custom_stamp", "reload_blocks", "tests", "save_tests", "people", "answer_ask", "working"}
+GUEST = {"start", "blocks", "refresh", "read", "parse", "typed", "generate", "write", "stamp", "create", "delete", "rename", "rename_class", "rename_file", "copy_file",
+         "opmodes", "combine", "config_read", "config_write", "save_custom", "custom_stamp", "reload_blocks", "tests", "save_tests", "people", "answer_ask", "working",
+         "sync", "sync_read", "sync_write", "ask_ai"}   # the last four are for people who joined with their own FTC Blocks (join.py)
 
 
 def private(address):

@@ -479,7 +479,7 @@ function drawTree() {
     return el('li', {}, el('details', {
       open: !Folders.closed.has(path),
       ontoggle: (e) => { Folders.closed[e.target.open ? 'delete' : 'add'](path); },
-    }, el('summary', {title: path || p.root}, label.replaceAll('/', '/\u200b')), inside(node, path)));
+    }, el('summary', {title: path || p.root, 'data-dir': path}, label.replaceAll('/', '/\u200b')), inside(node, path)));
   };
   box.replaceChildren(el('ul', {className: 'folder-tree'}, folder(p.name, folderTree([...p.java, ...p.configs]), '')));
   box.scrollTop = top;
@@ -544,7 +544,10 @@ async function deleteFile(path) {
 async function openProject(path) {
   if (!path) return;
   await settle();
-  const got = await api('open', {path});
+  showProject(await api('open', {path}));
+}
+
+function showProject(got) {
   closeFile();
   Cfg.close();
   Env.hardware = [];
@@ -590,21 +593,23 @@ function needProject() {
   if (!S_.project) throw new Error('Open a project first.');
 }
 
-async function newFile(kind) {
+/** pkg: the package to suggest */
+async function newFile(kind, pkg0) {
   needProject();
   await settle();
   const config = kind === 'config';
   const type = el('select', {}, Object.entries(S_.info.kinds).map(([k, v]) => el('option', {value: k}, v)));
   const name = el('input', {type: 'text', spellcheck: false, value: config ? 'robot' : 'MyOpMode'});
-  const pkg = el('select', {}, S_.project.packages.map((p) => el('option', {value: p, selected: p === 'org.firstinspires.ftc.teamcode'}, p)));
+  const pkg = el('input', {type: 'text', spellcheck: false, list: 'packages', value: pkg0 || 'org.firstinspires.ftc.teamcode'});
   const error = el('p', {className: 'bad wide', hidden: true});
   const got = await dialog(config ? 'New robot configuration' : 'New Java file', el('div', {className: 'form'},
     config ? null : [el('label', {}, 'Kind'), type],
     el('label', {}, 'Name'), name,
-    config ? null : [el('label', {}, 'Package'), pkg], error),
+    config ? null : [el('label', {}, 'Package'), pkg, el('datalist', {id: 'packages'}, S_.project.packages.map((p) => el('option', {value: p}))),
+      el('p', {className: 'hint wide'}, 'The package is the folder. Write a new one, such as org.firstinspires.ftc.teamcode.shooter, to make a new folder.')], error),
   [['Create', async () => {
     try {
-      return await api('create', {kind: config ? 'config' : type.value, name: name.value.trim(), package: pkg.value});
+      return await api('create', {kind: config ? 'config' : type.value, name: name.value.trim(), package: pkg.value.trim()});
     } catch (e) {
       error.hidden = false;
       error.textContent = e.message;
@@ -715,7 +720,7 @@ function drawWelcome() {
     el('p', {}, p ? 'Choose a file on the left, or start a new one.' : 'Open the FtcRobotController folder you use in Android Studio. Everything you build with blocks is written to your Java files as you go.'),
     el('div', {className: 'links'}, p
       ? [el('button', {onclick: () => run('new')}, 'New Java file…'), el('button', {onclick: () => run('newConfig')}, 'New robot configuration…')]
-      : el('button', {onclick: () => run('open')}, 'Open project…')),
+      : [el('button', {onclick: () => run('open')}, 'Open project…'), el('button', {onclick: () => run('joinProject')}, 'Join a project over Wi-Fi…')]),
     !p && S_.info.recent.length ? el('div', {className: 'recent'}, el('h2', {}, 'Recent projects'),
       S_.info.recent.map((r) => el('button', {onclick: () => guard(() => openProject(r))}, r))) : null].filter(Boolean));
 }
@@ -767,7 +772,8 @@ const COMMANDS = {
   viewBlocks: () => layout('only-blocks'),
   viewJava: () => layout('only-java'),
   combine: combineOpModes,
-  assistant: () => Ai.toggle(),
+  joinProject: () => Share.joinDialog(),
+  assistant: () => (GUEST ? Share.aboutAi() : Ai.toggle()),
   claudeCode: () => Ai.open('code'),
   codex: () => Ai.open('codex'),
   agy: () => Ai.open('agy'),

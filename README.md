@@ -50,7 +50,7 @@ browser instead. `--browser` does the same anywhere.
   ran and what the code prints with `System.out.println`. Errors from before you connected are read too. After **Compile to robot** it runs by itself,
   and it warns if you changed the line since. Telemetry stays on the Driver Station, and so does the message about a loop that the robot could still stop by itself.
 - **Working together (experimental):** **View > Settings > Experimental > Share this project over Wi-Fi** shows an address and a code.
-  Others on the same Wi-Fi open the address in a browser, and everybody edits the same code at the same time. See below.
+  Others on the same Wi-Fi open the address in a browser, or join with their own FTC Blocks to use their own AI too. Everybody edits the same code at the same time. See below.
 - **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group.
   `ensure: <return> > 10` at the top of a function checks every value it returns: a written-out value that breaks it gets a warning
   at once, also in a call such as `f(7)`, and any other value is checked while the robot runs (the OpMode stops with a message). The other blocks are `allow if`,
@@ -94,8 +94,14 @@ browser instead. `--browser` does the same anywhere.
 ## Working together
 
 - Changes in different places of one file are put together. If two people change the same lines, one of them is asked what to keep.
-- Guests can change, add and delete the project's code. They cannot open a terminal, run Gradle or tests, use the AI or see other files.
-- Code that guests write runs on your computer when you run tests or Gradle, and the connection is not encrypted. Share only with people
+- Guests can change, add and delete the project's code. In a browser they cannot open a terminal, run Gradle or tests, use the AI or see other files.
+- **Your own AI in somebody else's project:** start FTC Blocks on your own computer and choose **File > Join a project over Wi-Fi**, with the address and
+  the code. You get a copy of the code (in `.ftcblocks/joined` in your home folder) that is kept the same in both directions. Claude Code, Codex, Antigravity,
+  the chats, the terminal and the tests then run on your computer, with your own login. Before your AI changes a file that somebody else has open, that person
+  is asked. If the Wi-Fi drops, your changes are sent when it is back. When sharing stops, the copy stays, but joining again starts from the shared version;
+  files of yours that differ go to the backups folder. Only Java, robot configurations, your own blocks and tests are copied, so compiling to the robot stays with
+  the person who shares.
+- Code that others write runs on your computer when you run tests or Gradle, and the connection is not encrypted. Share only with people
   you trust, on a Wi-Fi you trust. Sharing stops when you switch it off or close the app.
 - If the others cannot open the address, allow Python in the firewall question of Windows. Some school networks keep computers
   apart; then use another Wi-Fi.
@@ -156,6 +162,7 @@ which may use it to improve its products when the key is used for free. Nothing 
 | `ftcblocks/deploy.py` | Compile to robot: compiles, finds the robot, installs and starts the app |
 | `ftcblocks/robotlog.py` | The robot log: reads it with adb, finds the errors of your code and explains them |
 | `ftcblocks/share.py` | Sharing over Wi-Fi: joining, what guests may do, putting two people's changes together |
+| `ftcblocks/join.py` | Joining a shared project with one's own FTC Blocks: keeps a copy in step, so that an AI can work in it |
 | `ftcblocks/asks.py`, `ftcblocks/ask_edit.py` | Asking before an AI changes an open file, and the hook that Claude Code runs |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |
 | `ftcblocks/project.py`, `server.py` | Files, and the local server behind the window |
