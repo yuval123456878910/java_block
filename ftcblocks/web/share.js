@@ -206,14 +206,20 @@ const Share = {
         if (!this.on) this.draw([]); else this.tick();
         $('#set-share').focus();   // so that Escape still closes the window
       }});
+      const guests = el('input', {type: 'checkbox', id: 'share-ai', checked: sharing?.ai, onchange: () => guard(async () => {
+        await api('settings', {guest_ai: guests.checked});
+        sharing.ai = guests.checked;
+      })});
       const name = el('input', {type: 'text', id: 'share-name', maxLength: 20, value: sharing?.name || this.name || '', placeholder: 'Host', disabled: this.on, oninput: () => { this.name = name.value; }});
       out.replaceChildren(el('div', {}, box, el('label', {htmlFor: 'set-share'}, 'Share this project over Wi-Fi')),
         sharing ? el('div', {className: 'share-now'}, el('p', {}, 'On the other computer, on the same Wi-Fi, choose File > Join a friend’s project and type this address, or open it in a browser:'),
           ...(sharing.urls.length ? sharing.urls.map((u) => el('p', {}, el('b', {className: 'share-url'}, u))) : [el('p', {className: 'bad'}, 'This computer is not on a network.')]),
-          el('p', {}, 'Code: ', el('b', {className: 'share-code'}, sharing.code)))
+          el('p', {}, 'Code: ', el('b', {className: 'share-code'}, sharing.code)),
+          el('div', {}, guests, el('label', {htmlFor: 'share-ai'}, 'Guests may use the AI chats with my account')),
+          el('p', {className: 'hint'}, 'What they ask counts for your Claude or Gemini account, and Claude chat costs you money.'))
           : el('div', {className: 'row'}, el('label', {htmlFor: 'share-name'}, 'Your name'), name),
         el('p', {className: 'hint'}, 'Several people can then edit the same code at the same time, also in one file. Guests can change, add and delete the code of this project. '
-          + 'They cannot open a terminal, run Gradle or tests, use the AI, or see your other files. '
+          + 'They cannot open a terminal, run Gradle or tests, use Claude Code, or see your other files. '
           + 'When you run tests or Gradle, code that they wrote runs on your computer, and the connection is not encrypted, so share only with people you trust, on a Wi-Fi you trust. '
           + 'It stops when you switch it off or close the app.'), error);
     };

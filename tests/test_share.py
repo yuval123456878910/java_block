@@ -56,7 +56,7 @@ def test_only_with_the_code(shared):
 
 def test_guests_cannot_run_or_look_elsewhere(shared, demo):
     calls = [x[4:] for x in dir(App) if x.startswith("api_")]
-    assert {"term_open", "term_write", "run_tests", "browse", "open", "settings", "ai_send", "share"} <= set(calls) - share.GUEST
+    assert {"term_open", "term_write", "run_tests", "browse", "open", "settings", "ai_connect", "ai_disconnect", "gemini_model", "share"} <= set(calls) - share.GUEST
     for call in set(calls) - share.GUEST:
         assert ask(shared.port, call, token=shared.guest) == (400, dict(error="Only the person who shares this project can do that.")), call
     (demo / "buildSrc").mkdir()
@@ -204,3 +204,63 @@ def test_join_from_the_own_app(shared, tmp_path):
             app.api_join_friend(address, "Tal", code)
     with pytest.raises(ProjectError, match="no shared project"):   # a normal window of the app, not a shared project
         app.api_join_friend(f"127.0.0.1:{shared.main}", "Tal", code)
+
+
+def test_guests_have_an_ai_chat_that_asks_the_others(shared, demo, monkeypatch):   # noqa: F811
+    from fake_claude import KEY, FakeClaude, text, tool
+    from ftcblocks import ai
+    import anthropic
+    (demo / "buildSrc").mkdir()
+    (demo / "buildSrc/Secret.java").write_text("class Secret {}")
+    edit = lambda what: tool("edit_file", path=TELEOP, old_text="waitForStart();", new_text=f"waitForStart();\n        {what}();", reason="x")
+    fake = FakeClaude([[tool("read_file", path="buildSrc/Secret.java")], [edit("one")], [text("ok")], [edit("two")], [text("done")]])
+    monkeypatch.setattr(ai, "account", lambda: "key")
+    monkeypatch.setattr(ai.Assistant.__init__, "__defaults__", (lambda: anthropic.Anthropic(api_key=KEY, base_url=fake.url, max_retries=0),))
+    g = lambda call, **a: ask(shared.port, call, a, shared.guest)
+    h = lambda call, **a: ask(shared.main, call, a, shared.token)[1]
+
+    def until(kind):
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            got = g("ai_poll", after=0)[1]["events"]
+            if hit := [e for e in got if e["kind"] == kind]:
+                return hit[-1]
+            time.sleep(.02)
+        raise AssertionError(got)
+
+    def question():
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            if asks := h("people", path=None)["asks"]:
+                return asks[0]
+            time.sleep(.02)
+        raise AssertionError("nobody was asked")
+
+    try:
+        assert g("ai_account")[1] == dict(account="key", host="Dana", allowed=True)
+        assert g("ai_send", text="x", path="buildSrc/Secret.java")[0] == 400
+        h("working", path=TELEOP, on=True)
+        before = (demo / TELEOP).read_text()
+        assert g("ai_send", text="Change it", path=TELEOP)[0] == 200
+        change = until("change")
+        assert "class Secret" not in json.dumps(fake.requests[-1]["messages"])     # only what the guest can see
+        assert h("ai_poll")["events"] == []                                           # the host has another chat
+        g("ai_answer", change=change["change"], accept=True)
+        q = question()
+        assert q["who"] == "The AI of Noa" and (demo / TELEOP).read_text() == before
+        h("answer_ask", id=q["id"], accept=False)
+        assert until("refused")["text"] == "Not allowed by Dana" and (demo / TELEOP).read_text() == before
+        while g("ai_poll")[1]["running"]:
+            time.sleep(.02)
+        g("ai_send", text="Again", path=None)
+        end = time.monotonic() + 10
+        while until("change")["change"] == change["change"] and time.monotonic() < end:
+            time.sleep(.02)
+        g("ai_answer", change=until("change")["change"], accept=True, everything=True)
+        h("answer_ask", id=question()["id"], accept=True)
+        until("saved")
+        assert "two();" in (demo / TELEOP).read_text() and "one();" not in (demo / TELEOP).read_text()
+        h("settings", guest_ai=False)
+        assert not g("ai_account")[1]["account"] and "does not let guests" in g("ai_send", text="x")[1]["error"]
+    finally:
+        fake.server.shutdown()

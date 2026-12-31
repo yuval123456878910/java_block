@@ -21,9 +21,10 @@ PORT = 8765
 LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # without those that look alike
 MOST = 12   # guests at the same time
 
-# What a guest may ask for. Anything else, such as terminals, Gradle, tests, the assistants and other folders, is only for the host.
+# What a guest may ask for. Anything else, such as terminals (also those with an assistant), Gradle, tests and other folders, is only for the host.
 GUEST = {"start", "refresh", "read", "parse", "typed", "generate", "write", "stamp", "create", "delete", "rename", "rename_class", "rename_file", "copy_file",
-         "opmodes", "combine", "config_read", "config_write", "save_custom", "custom_stamp", "reload_blocks", "tests", "save_tests", "people", "answer_ask", "working"}
+         "opmodes", "combine", "config_read", "config_write", "save_custom", "custom_stamp", "reload_blocks", "tests", "save_tests", "people", "answer_ask", "working",
+         "ai_account", "ai_new", "ai_send", "ai_poll", "ai_stop", "ai_answer", "ai_undo"}   # only the chats, which can do no more than the guest; and only if the host allows it
 
 
 def private(address):
@@ -78,7 +79,13 @@ def join_friend(address, name, code):
 
 def person(name):
     """always: the AIs that may change this person's files without asking. working: files marked as being worked on."""
-    return dict(name=name, path=None, seen=time.monotonic(), always=set(), working=set())
+    return dict(name=name, path=None, seen=time.monotonic(), always=set(), working=set(), chats={})   # chats: a guest's own, by the name of the assistant
+
+
+def stop_chats(person):
+    for c in list(person["chats"].values()):
+        c.stop()
+    person["chats"].clear()
 
 
 class Share:
@@ -112,6 +119,7 @@ class Share:
         for t, p in list(self.guests.items()):
             if time.monotonic() - p["seen"] > 3600:
                 self.guests.pop(t, None)
+                stop_chats(p)
 
     def people(self, me):
         """away: not connected, but the files this person marked still are."""
@@ -119,6 +127,8 @@ class Share:
         return [dict(name=p["name"], path=p["path"], working=sorted(p["working"]), me=p is me, away=p is not me and now - p["seen"] >= AWAY) for p in [self.host, *list(self.guests.values())] if p is me or now - p["seen"] < AWAY or p["working"]]
 
     def stop(self):
+        for p in list(self.guests.values()):
+            stop_chats(p)
         self.guests.clear()
         if self.server:
             self.server.app = None   # connections that are still open get nothing any more

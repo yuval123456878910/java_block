@@ -11,6 +11,8 @@ const CHATS = {
     'It uses your Google account. There is nothing to install.']},
 };
 
+const AiTerms = () => (GUEST ? [] : Terms);   // programs run on the computer of the host, so a guest has only the chats
+
 const Ai = {
   who: null, next: 0, run: 0, busy: false, account: null, cards: {}, bubble: null,
 
@@ -27,16 +29,16 @@ const Ai = {
     this.tab = tab || this.tab;
     if (!this.tab) {
       const [claude, gemini] = await Promise.all(['claude', 'gemini'].map((who) => api('ai_account', {who})));
-      this.tab = claude.account ? 'chat' : gemini.account ? 'gemini' : 'code';
+      this.tab = claude.account ? 'chat' : gemini.account || GUEST ? 'gemini' : 'code';
     }
-    const term = Terms.find((t) => t.tab === this.tab);
+    const term = AiTerms().find((t) => t.tab === this.tab);
     for (const b of $('#ai').querySelectorAll('[role=tab]')) b.setAttribute('aria-selected', String(b.id === 'ai-tab-' + this.tab));
-    for (const t of Terms) $('#ai-' + t.tab).hidden = t !== term;
+    for (const t of AiTerms()) $('#ai-' + t.tab).hidden = t !== term;
     $('#ai-chat').hidden = !!term;
     if (!term) await this.showChat(CHATS[this.tab]);
     this.resized();
     if (term) await term.focus();
-    else (this.account ? $('#ai-text') : $('#ai-connect')).focus();
+    else if (this.account || !GUEST) (this.account ? $('#ai-text') : $('#ai-connect')).focus();
   },
 
   async showChat(chat) {
@@ -76,8 +78,8 @@ const Ai = {
     const tab = (id, name) => el('button', {role: 'tab', id: 'ai-tab-' + id, 'aria-controls': 'ai-' + id, onclick: () => guard(() => this.open(id))}, name);
     $('#ai').replaceChildren(
       el('h2', {}, 'AI'),
-      el('div', {className: 'pane-tools', role: 'tablist'}, Terms.map((t) => tab(t.tab, t.name)), tab('chat', 'Claude chat'), tab('gemini', 'Gemini')),
-      ...Terms.map((t) => el('div', {id: 'ai-' + t.tab, className: 'ai-term', role: 'tabpanel', 'aria-labelledby': 'ai-tab-' + t.tab, hidden: true}, t.build())),
+      el('div', {className: 'pane-tools', role: 'tablist'}, AiTerms().map((t) => tab(t.tab, t.name)), tab('chat', 'Claude chat'), tab('gemini', 'Gemini')),
+      ...AiTerms().map((t) => el('div', {id: 'ai-' + t.tab, className: 'ai-term', role: 'tabpanel', 'aria-labelledby': 'ai-tab-' + t.tab, hidden: true}, t.build())),
       el('div', {id: 'ai-chat', role: 'tabpanel', 'aria-labelledby': 'ai-tab-chat', hidden: true},
       el('div', {id: 'ai-log', className: 'has-scrollbar', role: 'log'}),
       el('div', {id: 'ai-setup', hidden: true},
@@ -86,14 +88,20 @@ const Ai = {
       el('div', {id: 'ai-form'}, text,
         el('div', {className: 'row'}, el('span', {id: 'ai-cost'}),
           el('select', {id: 'ai-model', 'aria-label': 'Gemini model', title: 'Each model has its own limits', onchange: (e) => guard(() => api('gemini_model', {model: e.target.value}))}),
-          el('button', {onclick: () => guard(() => this.connect())}, 'Account…'),
+          GUEST ? null : el('button', {onclick: () => guard(() => this.connect())}, 'Account…'),
           el('button', {onclick: () => guard(() => this.fresh())}, 'New chat'),
           el('button', {id: 'ai-send', className: 'default', onclick: () => guard(() => (this.busy ? this.api('ai_stop') : this.send()))}, 'Send')))));
     this.reset();
   },
 
-  setAccount({account, model, models}) {
+  setAccount({account, model, models, host, allowed}) {
     this.account = account;
+    if (GUEST) {
+      $('#ai-connect').hidden = true;
+      $('#ai-about').replaceChildren(el('p', {}, allowed ? `This chat uses the ${this.name} account of ${host}, who has not connected one yet. On their computer: AI > ${this.tab === 'chat' ? 'Claude chat' : 'Gemini'}. Then open this tab again.`
+        : `${host} does not let guests use the AI. They can change that on their computer in View > Settings > Experimental.`));
+      if (!account) this.who = null;   // looks again the next time the tab is opened
+    }
     $('#ai-model').hidden = !models;
     if (models) $('#ai-model').replaceChildren(...Object.entries(models).map(([id, name]) => el('option', {value: id, selected: id === model}, name)));
     $('#ai-setup').hidden = !!account;
@@ -172,7 +180,7 @@ const Ai = {
 
   /** After the page was reloaded: show the conversation that is still going on. */
   async resume() {
-    for (const t of [...Terms].reverse()) await t.resume();
+    for (const t of [...AiTerms()].reverse()) await t.resume();
     for (const [tab, {who}] of Object.entries(CHATS)) if ((await api('ai_poll', {who})).next) return this.open(tab);
   },
 

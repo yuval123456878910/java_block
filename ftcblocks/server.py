@@ -1,5 +1,6 @@
 """Local web server behind the window.  Listens on this computer only, unless the user shares the project (share.py)."""
 
+import functools
 import hashlib
 import json
 import mimetypes
@@ -53,7 +54,7 @@ class App:
 
     @property
     def settings(self):
-        """What the user chose: dark, stay (the block menu stays open), rules (experimental: the rules of own blocks are enforced), common (the Common tab), theme, code and menu (other colours for the Java and for the block menu), sizes. Anything unknown in the file is left out."""
+        """What the user chose: dark, stay (the block menu stays open), rules (experimental: the rules of own blocks are enforced), guest_ai (guests may use the AI chats, with the accounts of this computer), common (the Common tab), theme, code and menu (other colours for the Java and for the block menu), sizes. Anything unknown in the file is left out."""
         try:
             got = json.loads((HOME / "settings.json").read_text("utf-8"))
         except (OSError, ValueError):
@@ -63,7 +64,7 @@ class App:
     @staticmethod
     def _clean(got):
         sizes = got.get("sizes") if isinstance(got.get("sizes"), dict) else {}
-        return dict(dark=got.get("dark") is True, stay=got.get("stay") is True, rules=got.get("rules") is True, common=got.get("common") is True, theme=got["theme"] if got.get("theme") in THEMES else THEMES[0],
+        return dict(dark=got.get("dark") is True, stay=got.get("stay") is True, rules=got.get("rules") is True, common=got.get("common") is True, guest_ai=got.get("guest_ai") is not False, theme=got["theme"] if got.get("theme") in THEMES else THEMES[0],
                     **{k: got[k] if got.get(k) in PALETTES else "" for k in ("code", "menu")},
                     sizes={k: v for k, v in sizes.items() if k in SIZES and type(v) in (int, float) and 0 < v < 5000})
 
@@ -136,13 +137,15 @@ class App:
 
     def api_open(self, path):
         self.project = Project(path)
-        for who in list(self.chats):
-            self.api_ai_new(who)
+        for chat in self.chats.values():
+            chat.stop()
+        self.chats.clear()
         self.api_term_close()
         self._recent(str(self.project.root))
         self.texts.clear()
         for x in self.asks.everybody():
             x["working"].clear()
+            share.stop_chats(x)
         old = self._marks().get(str(self.project.root))
         if old and time.time() - old["seen"] < asks.GONE:
             self.host["working"].update(old["files"])
@@ -158,7 +161,7 @@ class App:
         s = self.shared
         if not s or getattr(CALLER, "person", None):
             return None
-        return dict(code=s.code, name=s.host["name"], urls=[f"http://{a}:{s.server.server_port}" for a in share.addresses()])
+        return dict(code=s.code, name=s.host["name"], ai=self.settings["guest_ai"], urls=[f"http://{a}:{s.server.server_port}" for a in share.addresses()])
 
     def _can_share(self):
         """Not a loose folder with some Java in it: guests can add files, and that might be anywhere."""
@@ -311,9 +314,10 @@ class App:
         # This computer's owner said yes, so Claude Code need not ask the same again. If only guests did, it still asks.
         return dict(decision="allow", reason="Allowed in FTC Blocks") if any(x is self.host for x in here) else {}
 
-    def _ask_others(self, path, before, after, stopped, waiting):
-        """For the chats: the host accepted already."""
-        q = self.asks.ask("The AI", path, before, after, skip=[self.host])
+    def _ask_others(self, path, before, after, stopped, waiting, me=None):
+        """For the chats: the person whose chat it is (me; nobody means the host) accepted already."""
+        me = me or self.host
+        q = self.asks.ask("The AI" if me is self.host else f"The AI of {me['name']}", path, before, after, skip=[me])
         if q:
             waiting(", ".join(x["name"] for x in q["needs"]))
             if not self.asks.wait(q, stopped):
@@ -718,18 +722,32 @@ class App:
 
     def _chat(self, who):
         self._need()
-        if who not in self.chats:
-            self.chats[who] = dict(claude=ai.Assistant, gemini=gemini.Gemini)[who](self.project, self.lock)
-            self.chats[who].ask_others = self._ask_others
-        return self.chats[who]
+        me, chats = self._me(), self._chats()
+        if who not in chats:
+            new = dict(claude=ai.Assistant, gemini=gemini.Gemini)[who](self.project, self.lock)
+            new.ask_others, new.guest = functools.partial(self._ask_others, me=me), me is not self.host
+            chats[who] = new
+        return chats[who]
+
+    def _chats(self):
+        """Everybody has chats of their own."""
+        me = self._me()
+        return self.chats if me is self.host else me["chats"]
+
+    def _guest_ai(self):
+        """Whether the person who asks may start something with the AI."""
+        return self._me() is self.host or self.settings["guest_ai"]
 
     def api_ai_new(self, who="claude"):
-        chat = self.chats.pop(who, None)
+        chat = self._chats().pop(who, None)
         if chat:
             chat.stop()
         return {}
 
     def api_ai_account(self, who="claude"):
+        if self._me() is not self.host:   # a guest uses the account of the host, but cannot change anything about it
+            on = self.settings["guest_ai"]
+            return dict(account=on and (gemini.account()["account"] if who == "gemini" else ai.account()), host=self.host["name"], allowed=on)
         return gemini.account() if who == "gemini" else dict(account=ai.account())
 
     def api_ai_connect(self, key=None, signin=False, who="claude"):
@@ -752,11 +770,13 @@ class App:
         return dict(url=gemini.KEYS, opened=webbrowser.open(gemini.KEYS))
 
     def api_ai_send(self, text, path=None, selection="", who="claude"):
+        if not self._guest_ai():
+            raise ProjectError(f"{self.host['name']} does not let guests use the AI.")
         self._chat(who).send(text, path, selection)
         return {}
 
     def api_ai_poll(self, after=0, who="claude"):
-        chat = self.chats.get(who)
+        chat = self._chats().get(who)
         return chat.poll(after) if chat else dict(events=[], next=0, running=False, cost=0)
 
     def api_ai_stop(self, who="claude"):
@@ -890,7 +910,7 @@ class Handler(BaseHTTPRequestHandler):
         """Refuses what a guest may not do."""
         if call not in share.GUEST:
             raise ProjectError("Only the person who shares this project can do that.")
-        if call in ("read", "write", "stamp", "config_read", "config_write", "rename", "combine"):
+        if call in ("read", "write", "stamp", "config_read", "config_write", "rename", "combine") or call == "ai_send" and args.get("path"):
             with app.lock:
                 p = app._need()
                 if call == "combine":

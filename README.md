@@ -107,7 +107,10 @@ browser instead. `--browser` does the same anywhere.
 
 - **File > Leave this project** brings you from a friend's project back to your own. Your friend's app has to be up to date for this menu item.
 - Changes in different places of one file are put together. If two people change the same lines, one of them is asked what to keep.
-- Guests can change, add and delete the project's code. They cannot open a terminal, run Gradle or tests, use the AI or see other files.
+- Guests can change, add and delete the project's code. They cannot open a terminal, run Gradle or tests, use Claude Code, Codex or Antigravity, or see other files.
+- Guests can use the **Claude chat** and **Gemini** tabs of the AI pane, each with a chat of their own. These use the account that is connected on your
+  computer, so what they ask counts for you; switch it off under the code in the settings. Before an AI changes a file that somebody else has
+  open or marked as **I'm working on this file**, that person is asked. A guest's AI sees only the files that the guest sees.
 - Code that guests write runs on your computer when you run tests or Gradle, and the connection is not encrypted. Share only with people
   you trust, on a Wi-Fi you trust. Sharing stops when you switch it off or close the app.
 - If the others cannot open the address, allow Python in the firewall question of Windows. Some school networks keep computers

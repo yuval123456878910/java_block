@@ -160,6 +160,7 @@ class Gemini(Assistant):
             now = {"list of files": json.dumps(dict(java=[p.rel(f) for f in p.java_files()], configurations=[p.rel(f) for f in p.configs()],
                                                     devices=p.devices()), ensure_ascii=False)}
             if path:
+                self._known(path)
                 now[path] = p.read(path)[0]
         for name, text in now.items():
             if len(text) <= MAX_CONTEXT and self.known.get(name) != text:

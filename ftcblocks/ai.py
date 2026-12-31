@@ -170,6 +170,7 @@ class Assistant:
         self.answers = {}
         self.changes = {}         # change id -> what is needed to undo it
         self.cost = 0.0
+        self.guest = False        # the chat of a guest gets at no more files than the guest
         self.ask_others = None    # asks other people who have the file open; gives the name of who refused, or None
 
     def emit(self, kind, **data):
@@ -351,8 +352,13 @@ class Assistant:
             out = dict(java=[p.rel(f) for f in p.java_files()], configurations=[p.rel(f) for f in p.configs()], devices=p.devices())
         return json.dumps(out, ensure_ascii=False)[:MAX_RESULT]
 
+    def _known(self, path):
+        if self.guest:
+            self.project.for_guest(path)
+
     def _read_file(self, path):
         with self.lock:
+            self._known(path)
             text = self.project.read(path)[0]
         self.emit("tool", text=f"Read {path.rsplit('/', 1)[-1]}", path=path)
         if len(text) > MAX_RESULT:
@@ -381,6 +387,7 @@ class Assistant:
 
     def _edit_file(self, path, old_text, new_text, reason):
         def change():
+            self._known(path)
             old, st = self.project.read(path)
             found = old.count(old_text) if old_text else 0
             if found != 1:

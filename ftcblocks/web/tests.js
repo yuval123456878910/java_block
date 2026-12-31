@@ -98,7 +98,8 @@ async function testsDialog(fresh, rule) {
       busy = false;
     }
   };
-  await dialog('Tests', el('div', {}, el('div', {className: 'mine tests'}, list, form), sum), [['Run all tests', runAll], ['Save', async () => {
+  if (GUEST) sum.textContent = 'Only the person who shares this project can run the tests, on their computer. You can write and save them here.';
+  await dialog('Tests', el('div', {}, el('div', {className: 'mine tests'}, list, form), sum), [...(GUEST ? [] : [['Run all tests', runAll]]), ['Save', async () => {
     try {
       await api('save_tests', {tests: all});
       status('Your tests are saved.');

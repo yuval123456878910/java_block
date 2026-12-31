@@ -860,7 +860,14 @@ const COMMANDS = {
 
 const showDark = () => { $('#dark-state').textContent = document.documentElement.classList.contains('dark') ? 'On' : 'Off'; };
 
-const run = (name, ...args) => guard(() => COMMANDS[name](...args));
+/** What only the host can do: it runs on the computer of the host, or changes which project is open there. */
+const HOST_ONLY = new Set(['newJava', 'joinFriend', 'runProgram', 'findConfigs', 'claudeCode', 'codex', 'agy', 'robotLog', 'terminal', 'robot', 'build', 'connect', 'clean', 'otherTask']);
+
+const run = (name, ...args) => {
+  if (GUEST && name === 'open') return status(FROM_APP ? 'This is a friend’s project. File > Leave this project brings you back to your own' : 'Only the person who shares this project can open another one');
+  if (GUEST && HOST_ONLY.has(name)) return status('Only the person who shares this project can do that, on their computer');
+  return guard(() => COMMANDS[name](...args));
+};
 
 // ---------------------------------------------------------------- zoom
 
