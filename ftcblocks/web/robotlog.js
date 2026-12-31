@@ -121,16 +121,7 @@ const RobotLog = {
     this.line = cm.addLineClass(line - 1, 'background', 'line-robot');
     cm.setCursor(line - 1, 0);
     cm.scrollIntoView({line: line - 1, ch: 0}, 80);
-    let b = way && rootBlock();
-    for (const [input, n] of way || []) {
-      b = b?.getInputTargetBlock(input);
-      for (let i = 0; b && i < n; i++) b = b.getNextBlock();
-    }
-    if (b) {
-      for (let p = b; p; p = p.getParent()) if (p.isCollapsed()) p.setCollapsed(false);
-      ws.centerOnBlock(b.id);
-      Blockly.common.setSelected(b);
-    }
+    showBlockAt(way);
     const old = same === false || e.before;
     row.querySelector('.moved')?.remove();
     if (same === false) row.querySelector('.go').after(el('span', {className: 'moved'}, 'This line was changed after it was put on the robot, so the error may be in another place or solved already.'));

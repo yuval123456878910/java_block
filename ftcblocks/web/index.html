@@ -7,6 +7,7 @@
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="vendor/7css/7.css">
 <link rel="stylesheet" href="vendor/codemirror/codemirror.css">
+<link rel="stylesheet" href="vendor/codemirror/show-hint.css">
 <link rel="stylesheet" href="vendor/xterm/xterm.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="dark.css">
@@ -28,6 +29,8 @@
       <li role="menuitem" class="ftc"><button data-do="combine">Combine OpModes into one file…</button></li>
       <li role="menuitem"><button data-do="save">Save <span>Ctrl+S</span></button></li>
       <li role="menuitem"><button data-do="working">I’m working on this file <span id="work-state"></span></button></li>
+      <li role="menuitem"><button data-do="history">Older versions…</button></li>
+      <li role="menuitem" class="host"><button data-do="git">Git and GitHub…</button></li>
       <li role="menuitem"><button data-do="deleteFile">Delete this file…</button></li>
     </ul>
   </li>
@@ -38,6 +41,7 @@
       <li role="menuitem"><button data-do="deleteBlock">Delete block <span>Del</span></button></li>
       <li role="menuitem"><button data-do="rename">Rename… <span>F2</span></button></li>
       <li role="menuitem"><button data-do="find">Find a block… <span>Ctrl+F</span></button></li>
+      <li role="menuitem"><button data-do="search">Find in all files… <span>Ctrl+Shift+F</span></button></li>
       <li role="menuitem"><button data-do="insert">Insert code… <span>Ctrl+K</span></button></li>
       <li role="menuitem"><button data-do="custom">My blocks…</button></li>
       <li role="menuitem"><button data-do="tests">Tests…</button></li>
@@ -75,7 +79,10 @@
   </li>
   <li role="menuitem" tabindex="0" aria-haspopup="true">Help
     <ul role="menu">
+      <li role="menuitem" class="host"><button data-do="tutorial">Tutorial: your first TeleOp</button></li>
       <li role="menuitem"><button data-do="help">How it works</button></li>
+      <li role="separator" class="host"></li>
+      <li role="menuitem" class="host"><button data-do="update">Update FTC Blocks…</button></li>
     </ul>
   </li>
 </ul>
@@ -136,6 +143,7 @@
 <script src="vendor/codemirror/matchbrackets.js"></script>
 <script src="vendor/codemirror/closebrackets.js"></script>
 <script src="vendor/codemirror/active-line.js"></script>
+<script src="vendor/codemirror/show-hint.js"></script>
 <script src="vendor/xterm/xterm.js"></script>
 <script src="vendor/xterm/addon-fit.js"></script>
 <script src="share.js"></script>
@@ -148,6 +156,11 @@
 <script src="custom.js"></script>
 <script src="tests.js"></script>
 <script src="insert.js"></script>
+<script src="history.js"></script>
+<script src="complete.js"></script>
+<script src="git.js"></script>
+<script src="tutorial.js"></script>
+<script src="update.js"></script>
 <script src="term.js"></script>
 <script src="robotlog.js"></script>
 <script src="tools.js"></script>

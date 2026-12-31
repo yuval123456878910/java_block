@@ -7,11 +7,29 @@ the same file: change one and the other follows, and the `.java` file is saved a
 
 ## Start
 
+### Install it
+
+Nothing else is needed, not even Python, and it asks for no administrator. It installs only for you.
+
+- **Windows:** open [Install FTC Blocks.bat](installer/Install%20FTC%20Blocks.bat), press the download button (**Download raw file**), and double-click the file.
+  Windows may warn that it does not know the file: choose **More info > Run anyway**. FTC Blocks is then on your desktop and in the Start menu.
+- **Mac / Linux:** run this in a terminal:
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/yuval123456878910/java_block/main/installer/install.sh | sh
+  ```
+
+**Help > Update FTC Blocks…** gets the newest version from GitHub and starts the app again. If it fails, the old version stays.
+To remove the app, run the installer with `-Remove` (Windows) or `--remove` (Mac and Linux). Your projects and older versions of files stay.
+
+### Or run it from the folder
+
 You need [Python 3.10 or newer](https://www.python.org/downloads/). The first start needs the internet to
 install its packages; after that everything except the AI assistant works offline.
 
 - **Windows:** double-click `run.bat`
 - **Mac / Linux:** `./run.sh`
+
+**New here?** Choose **Help > Tutorial**: it shows step by step how to make your first TeleOp, in a practice project.
 
 Then choose **Open…** and pick your `FtcRobotController` folder. To look around first, open
 `examples/DemoRobot`.
@@ -48,6 +66,13 @@ browser instead. `--browser` does the same anywhere.
   can be set: `gamepad1.a = true`.
   **Rules are tests too:** a function with an `ensure` block is in the list by itself. The app tries up to about 3000 inputs (numbers from -1000 to 1000,
   or the range you write, such as `0 to 10`, and the gamepad parts it uses) and shows one that breaks the rule, such as `a = 5`.
+- **Suggestions:** while you type Java, a list shows what fits: after `leftDrive.` the functions of a motor, and otherwise your variables, functions and
+  classes. Enter or Tab takes one and adds the import it needs. `Ctrl+Space` asks for the list. It knows your project and the usual FTC classes, not every library.
+- **Find in all files** (`Ctrl+Shift+F`) searches all Java and the robot configurations. Click a line to go to it and its block.
+- **Older versions:** **File > Older versions…** (or right-click a file) shows what a file was like before, and brings a version back. Deleted files
+  come back here too. What an AI or another program changes while the app is open is kept as well.
+- **Git and GitHub:** **File > Git and GitHub…** saves versions of the project, gets the changes of your team and sends yours. It uses the
+  [Git](https://git-scm.com/) on your computer and its sign-in. If you and your team changed the same lines, it asks whose should win.
 - **Terminal** (`` Ctrl+` ``, or **Run > Terminal**): an ordinary terminal at the bottom of the window, in your project folder.
 - **Gradle:** if the project has it (every FtcRobotController project does), **▶ Compile to robot** saves and compiles the code, finds the robot
   (USB cable, or the Wi-Fi of a Control Hub), installs it and restarts the robot app, so do not press it while the robot moves. The **Run** menu can
@@ -101,7 +126,8 @@ browser instead. `--browser` does the same anywhere.
 - While the Java has a syntax error the blocks pause, and come back when it is fixed.
 - The editor checks syntax only. **Run > Only compile** or Android Studio finds the other mistakes.
 - If Android Studio changes the open file, it is reloaded; if both changed, you are asked which to keep.
-- The first time a file is changed in a session, the original is copied to `.ftcblocks/backups` in your home folder.
+- Older versions of changed and deleted files are in `.ftcblocks/backups` in your home folder: the one from before the first change, and then at most one a minute.
+- Suggestions, searching, older versions and Git work without the AI. Only Git (to share) and updating need the internet.
 
 ## Working together
 

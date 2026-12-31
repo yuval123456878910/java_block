@@ -25,6 +25,7 @@ MOST = 12   # guests at the same time
 # What a guest may ask for. Anything else, such as terminals (also those with an assistant), Gradle, tests and other folders, is only for the host.
 GUEST = {"start", "blocks", "refresh", "read", "parse", "typed", "generate", "write", "stamp", "create", "delete", "rename", "rename_class", "rename_file", "copy_file",
          "opmodes", "combine", "config_read", "config_write", "save_custom", "custom_stamp", "reload_blocks", "tests", "save_tests", "people", "answer_ask", "working",
+         "versions", "version", "restore", "search", "complete", "locate",
          "ai_account", "ai_new", "ai_send", "ai_poll", "ai_stop", "ai_answer", "ai_undo",
          "sync", "sync_read", "sync_write", "ask_ai"}   # the last four are for people who joined with a copy (join.py). Of the AI only the chats, which can do no more than the guest; and only if the host allows it
 
