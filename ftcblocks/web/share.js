@@ -14,6 +14,8 @@ const guestSettings = {
   },
 };
 
+if (GUEST) for (const part of ['code', 'menu']) if (guestSettings.read()[part]) document.documentElement.dataset[part] = guestSettings.read()[part];
+
 const Share = {
   work: [],   // the files marked as "I'm working on this file"
   others: '',

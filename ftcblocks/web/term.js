@@ -29,7 +29,7 @@ const makeTerminal = (which, tab, name, about, open = () => Ai.open(tab)) => ({
     this.box.hidden = false;
     if (this.x) return;
     this.x = new Terminal({fontFamily: 'Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace', fontSize: 13, scrollback: 5000,
-      theme: {background: '#0c0c0c', foreground: '#e6e6e6'}});
+      theme: terminalColours()});
     this.fit = new FitAddon.FitAddon();
     this.x.loadAddon(this.fit);
     this.x.open(this.box);

@@ -1,0 +1,57 @@
+/* The colours of the night themes. They can also be chosen for only the Java code (data-code) or only the block menu (data-menu), next to any theme.
+   This file is always loaded; the attributes on <html> are set by the server and in settings.js. */
+html[data-theme=tokyo], html[data-code=tokyo] .CodeMirror, html[data-menu=tokyo] :is(.blocklyToolbox, .blocklyFlyout) {
+  --c-bg: #1a1b26; --c-low: #16161e; --c-up: #24283b; --c-edge: #3b4261; --c-pick: #283457; --c-fg: #c0caf5; --c-mut: #9aa5ce; --c-main: #7aa2f7;
+  --c-on: #16161e; --c-red: #f7768e; --c-green: #9ece6a; --c-yellow: #e0af68; --c-blue: #7aa2f7; --c-purple: #bb9af7; --c-cyan: #7dcfff; --c-note: #7982ad;
+  --c-keyword: #bb9af7; --c-number: #ff9e64; --c-name: #7aa2f7; --c-type: #2ac3de; --c-string: #9ece6a; --c-meta: #e0af68;
+}
+html[data-theme=catppuccin], html[data-code=catppuccin] .CodeMirror, html[data-menu=catppuccin] :is(.blocklyToolbox, .blocklyFlyout) {
+  --c-bg: #1e1e2e; --c-low: #181825; --c-up: #313244; --c-edge: #45475a; --c-pick: #4a4c69; --c-fg: #cdd6f4; --c-mut: #a6adc8; --c-main: #cba6f7;
+  --c-on: #11111b; --c-red: #f38ba8; --c-green: #a6e3a1; --c-yellow: #f9e2af; --c-blue: #89b4fa; --c-purple: #cba6f7; --c-cyan: #89dceb; --c-note: #9399b2;
+  --c-keyword: #cba6f7; --c-number: #fab387; --c-name: #89b4fa; --c-type: #f9e2af; --c-string: #a6e3a1; --c-meta: #f5c2e7;
+}
+html[data-theme=dracula], html[data-code=dracula] .CodeMirror, html[data-menu=dracula] :is(.blocklyToolbox, .blocklyFlyout) {
+  --c-bg: #282a36; --c-low: #21222c; --c-up: #343746; --c-edge: #4d5066; --c-pick: #44475a; --c-fg: #f8f8f2; --c-mut: #b4b9d6; --c-main: #bd93f9;
+  --c-on: #21222c; --c-red: #ff6e6e; --c-green: #50fa7b; --c-yellow: #f1fa8c; --c-blue: #bd93f9; --c-purple: #ff79c6; --c-cyan: #8be9fd; --c-note: #8e9ccb;
+  --c-keyword: #ff79c6; --c-number: #bd93f9; --c-name: #50fa7b; --c-type: #8be9fd; --c-string: #f1fa8c; --c-meta: #ffb86c;
+}
+html[data-theme=monokai], html[data-code=monokai] .CodeMirror, html[data-menu=monokai] :is(.blocklyToolbox, .blocklyFlyout) {
+  --c-bg: #2d2a2e; --c-low: #221f22; --c-up: #403e41; --c-edge: #5b595c; --c-pick: #534f55; --c-fg: #fcfcfa; --c-mut: #c1c0c0; --c-main: #ffd866;
+  --c-on: #2d2a2e; --c-red: #ff6188; --c-green: #a9dc76; --c-yellow: #ffd866; --c-blue: #78dce8; --c-purple: #ab9df2; --c-cyan: #78dce8; --c-note: #9d9a9e;
+  --c-keyword: #ff6188; --c-number: #ab9df2; --c-name: #a9dc76; --c-type: #78dce8; --c-string: #ffd866; --c-meta: #fc9867;
+}
+html[data-theme=synthwave], html[data-code=synthwave] .CodeMirror, html[data-menu=synthwave] :is(.blocklyToolbox, .blocklyFlyout) {
+  --c-bg: #262335; --c-low: #1e1a2b; --c-up: #34294f; --c-edge: #544677; --c-pick: #463465; --c-fg: #ffffff; --c-mut: #b6b1d6; --c-main: #ff7edb;
+  --c-on: #241b2f; --c-red: #ff6b75; --c-green: #72f1b8; --c-yellow: #fede5d; --c-blue: #36c5f9; --c-purple: #ff7edb; --c-cyan: #36f9f6; --c-note: #9299cb;
+  --c-keyword: #fede5d; --c-number: #f97e72; --c-name: #36f9f6; --c-type: #ff7edb; --c-string: #ff8b39; --c-meta: #72f1b8;
+}
+
+/* the code */
+html[data-code] .CodeMirror { background: var(--c-bg); color: var(--c-fg); color-scheme: dark; }
+html[data-code] .CodeMirror-gutters { background: var(--c-bg); border-right-color: var(--c-edge); }
+html[data-code] .CodeMirror-linenumber { color: var(--c-note); }
+html[data-code] .CodeMirror-cursor { border-left-color: var(--c-fg); }
+html[data-code] .CodeMirror-activeline-background { background: var(--c-up); }
+html[data-code] .CodeMirror-selected, html[data-code] .CodeMirror-focused .CodeMirror-selected,
+html[data-code] .CodeMirror :is(.CodeMirror-line, .CodeMirror-line > span, .CodeMirror-line > span > span)::selection { background: var(--c-pick); }
+html[data-code] .cm-s-default .cm-keyword { color: var(--c-keyword); }
+html[data-code] .cm-s-default :is(.cm-atom, .cm-builtin, .cm-number) { color: var(--c-number); }
+html[data-code] .cm-s-default .cm-def { color: var(--c-name); }
+html[data-code] .cm-s-default .cm-variable-2 { color: var(--c-fg); }
+html[data-code] .cm-s-default :is(.cm-variable-3, .cm-type) { color: var(--c-type); }
+html[data-code] .cm-s-default .cm-comment { color: var(--c-note); }
+html[data-code] .cm-s-default :is(.cm-string, .cm-string-2) { color: var(--c-string); }
+html[data-code] .cm-s-default .cm-meta { color: var(--c-meta); }
+html[data-code] .cm-s-default .cm-error, html[data-code] .CodeMirror span.CodeMirror-nonmatchingbracket { color: var(--c-red); }
+html[data-code] .CodeMirror span.CodeMirror-matchingbracket { color: var(--c-green); }
+html[data-code] .line-changed { background: color-mix(in srgb, var(--c-yellow) 20%, var(--c-bg)); }
+html[data-code] .line-error { background: color-mix(in srgb, var(--c-red) 25%, var(--c-bg)); }
+html[data-code=synthwave] .cm-s-default :is(.cm-keyword, .cm-def) { text-shadow: 0 0 7px currentColor; }
+
+/* the block menu */
+html[data-menu] :is(.blocklyToolbox, .blocklyFlyout) {
+  --toolbox: var(--c-bg); --flyout: var(--c-up); --line: var(--c-edge); --text: var(--c-fg); --head: var(--c-main);
+  --point: var(--c-up); --pick: var(--c-pick); --pick-line: var(--c-main); --pick-text: var(--c-fg); color-scheme: dark;
+}
+html[data-menu] .blocklyToolboxCategory:not(.blocklyToolboxSelected) { background: none; }
+html[data-menu] .blocklyToolboxCategory:not(.blocklyToolboxSelected):hover { background: var(--c-up); }

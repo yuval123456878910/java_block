@@ -122,7 +122,7 @@ def test_themes_and_sizes_are_remembered(tmp_path, monkeypatch):
     assert b'<html data-theme="seven" lang' in page() and b"7.css" in page()
     App().api_settings(dark=True)
     App().api_settings(sizes={"side": 300, "text": 14.5, "evil": 3, "java": "x", "ai": True})
-    assert App().settings == dict(dark=True, stay=False, rules=False, common=False, theme="seven", sizes={"side": 300, "text": 14.5})
+    assert App().settings == dict(dark=True, stay=False, rules=False, common=False, theme="seven", code="", menu="", sizes={"side": 300, "text": 14.5})
     assert b'<html data-theme="seven" class="dark" lang' in page()
     for name in THEMES:
         App().api_settings(theme=name)
@@ -130,6 +130,12 @@ def test_themes_and_sizes_are_remembered(tmp_path, monkeypatch):
         links = [x.split('"')[0] for x in got.split('<link rel="stylesheet" href="')[1:]]
         assert f'data-theme="{name}"' in got and links[-1] == f"themes/{name}.css" and ("vendor/7css/7.css" in links) == (name == "seven")
         assert all((WEB / x).is_file() for x in links)
+    App().api_settings(theme="dracula")
+    assert b'data-theme="dracula" data-code="dracula" class="dark"' in page()
+    App().api_settings(theme="modern", code="tokyo", menu="monokai")
+    assert b'data-theme="modern" data-code="tokyo" data-menu="monokai" class="dark"' in page()
+    App().api_settings(code='"><script>', menu="seven")
+    assert b"data-code" not in page() and b"data-menu" not in page()
     App().api_settings(theme='"><script>', dark=False)
     assert App().settings["theme"] == "seven" and App().settings["sizes"]["side"] == 300
     App().api_settings(stay=True)

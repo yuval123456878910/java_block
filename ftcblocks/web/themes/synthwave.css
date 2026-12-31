@@ -1,0 +1,8 @@
+/* SynthWave '84. The shape comes from Modern, night.css says where the colours go, and they are in palettes.css. */
+@layer base;
+@import url("modern.css");
+@import url("night.css");
+
+/* the neon */
+.dark .title-bar-text, .dark #menu > [role=menuitem], .dark .pane > h2 { text-shadow: 0 0 8px #f92aad; }
+.dark button.default:not([role=tab]) { box-shadow: 0 0 12px #f92aad99; }

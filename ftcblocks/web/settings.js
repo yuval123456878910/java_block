@@ -9,8 +9,22 @@ const THEMES = {
   nes: {name: 'NES', look: 'linear-gradient(90deg, #209cee 33%, #92cc41 33% 66%, #e76e55 66%)', font: '"Press Start 2P", "Segoe UI Symbol", "Noto Sans", sans-serif', size: 7, web: '"Press Start 2P"'},
   ps1: {name: 'PlayStation', look: 'linear-gradient(#0d2289, #06093b)', font: 'Play, "Segoe UI", "Noto Sans", sans-serif', web: 'Play', dark: true},
   modern: {name: 'Modern', look: 'linear-gradient(#4c97ff 35%, #fff 35%)', renderer: 'zelos', size: 11, zoom: .75},
+  tokyo: {name: 'Tokyo Night', look: 'linear-gradient(90deg, #1a1b26 40%, #7aa2f7 40% 60%, #bb9af7 60% 80%, #7dcfff 80%)', renderer: 'zelos', size: 11, zoom: .75, dark: true, night: true},
+  catppuccin: {name: 'Catppuccin', look: 'linear-gradient(90deg, #1e1e2e 40%, #cba6f7 40% 60%, #a6e3a1 60% 80%, #89dceb 80%)', renderer: 'zelos', size: 11, zoom: .75, dark: true, night: true},
+  dracula: {name: 'Dracula', look: 'linear-gradient(90deg, #282a36 40%, #bd93f9 40% 60%, #ff79c6 60% 80%, #8be9fd 80%)', renderer: 'zelos', size: 11, zoom: .75, dark: true, night: true},
+  monokai: {name: 'Monokai Pro', look: 'linear-gradient(90deg, #2d2a2e 40%, #ffd866 40% 60%, #ff6188 60% 80%, #78dce8 80%)', renderer: 'zelos', size: 11, zoom: .75, dark: true, night: true},
+  synthwave: {name: 'SynthWave ’84', look: 'linear-gradient(90deg, #262335 40%, #ff7edb 40% 60%, #fede5d 60% 80%, #36f9f6 80%)', renderer: 'zelos', size: 11, zoom: .75, dark: true, night: true},
 };
 const theme = () => THEMES[document.documentElement.dataset.theme] || THEMES.seven;
+
+/** The colours of the terminals; the night themes bring their own. */
+function terminalColours() {
+  if (!theme().night) return {background: '#0c0c0c', foreground: '#e6e6e6'};
+  const css = getComputedStyle(document.documentElement), c = (name) => css.getPropertyValue('--c-' + name).trim();
+  const out = {background: c('low'), foreground: c('fg'), cursor: c('main'), selectionBackground: c('pick'), black: c('up'), brightBlack: c('note'), white: c('fg'), brightWhite: '#ffffff'};
+  for (const [ansi, name] of [['Red', 'red'], ['Green', 'green'], ['Yellow', 'yellow'], ['Blue', 'blue'], ['Magenta', 'purple'], ['Cyan', 'cyan']]) out[ansi.toLowerCase()] = out['bright' + ansi] = c(name);
+  return out;
+}
 
 /** name: [label, smallest, largest, step, normal, unit] */
 const SIZES = {
@@ -170,6 +184,28 @@ async function openAgain() {
   if (was.settings) settingsDialog();
 }
 
+/** Other colours for only one part, next to the theme: code (the Java), menu (the block menu), or both at once. */
+function partColours() {
+  const root = document.documentElement, night = Object.entries(THEMES).filter(([, t]) => t.night);
+  const own = (part) => (theme().night && part === 'code' ? root.dataset.theme : '');   // see palettes.css
+  const chosen = (part) => ((root.dataset[part] || '') === own(part) ? '' : root.dataset[part]);
+  const list = (id, parts) => el('select', {id: 'set-' + id, onchange: (e) => guard(async () => {
+    const v = e.target.value;
+    for (const part of parts) if (v || own(part)) root.dataset[part] = v || own(part); else delete root.dataset[part];
+    show();
+    await api('settings', Object.fromEntries(parts.map((part) => [part, v])));
+  })}, el('option', {value: ''}, 'Same as the theme'), night.map(([k, t]) => el('option', {value: k}, t.name)));
+  const code = list('code', ['code']), menu = list('menu', ['menu']), both = list('both', ['code', 'menu']);
+  both.append(el('option', {value: 'different', disabled: true, hidden: true}, 'Different'));
+  const show = () => {
+    code.value = chosen('code');
+    menu.value = chosen('menu');
+    both.value = code.value === menu.value ? code.value : 'different';
+  };
+  show();
+  return el('div', {className: 'parts'}, [['Colours of the Java code', code], ['Colours of the block menu', menu], ['Both', both]].flatMap(([t, box]) => [el('label', {htmlFor: box.id}, t), box]));
+}
+
 async function settingsDialog() {
   const root = document.documentElement;
   const looks = el('div', {className: 'themes'}, Object.entries(THEMES).map(([id, t]) =>
@@ -216,6 +252,7 @@ async function settingsDialog() {
     el('button', {type: 'button', role: 'tab', 'aria-selected': String(!i), onclick: () => pick(i)}, t)));
   const look = el('div', {role: 'tabpanel'}, el('h2', {}, 'Theme'), looks,
     el('div', {}, dark, el('label', {htmlFor: 'set-dark'}, theme().dark ? 'Dark mode (this theme is always dark)' : 'Dark mode')),
+    partColours(),
     el('h2', {style: 'margin-top:14px'}, 'Sizes'), el('div', {className: 'sizes'}, rows.flat()),
     el('div', {}, stay, el('label', {htmlFor: 'set-stay'}, 'Keep the block menu open when I click, drag or zoom')),
     el('p', {className: 'hint'}, 'You can also drag the edges between the panes, and the bottom right corner of a window like this one.'),

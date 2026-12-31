@@ -21,7 +21,9 @@ WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
 UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "hook"}   # these wait for something, so must not hold the lock
 
-THEMES = ("seven", "xp", "w98", "nes", "ps1", "modern")   # the first is the normal one; see web/settings.js
+PALETTES = ("tokyo", "catppuccin", "dracula", "monokai", "synthwave")   # themes whose colours can also be used for only the code or the block menu; see web/palettes.css
+DARK_THEMES = ("ps1", *PALETTES)   # always dark
+THEMES = ("seven", "xp", "w98", "nes", "modern", *DARK_THEMES)   # the first is the normal one; see web/settings.js
 SIZES = {"blocks", "menu", "letters", "side", "java", "text", "config", "ai", "tools"}
 
 
@@ -49,7 +51,7 @@ class App:
 
     @property
     def settings(self):
-        """What the user chose: dark, stay (the block menu stays open), rules (experimental: the rules of own blocks are enforced), common (the Common tab), theme, sizes. Anything unknown in the file is left out."""
+        """What the user chose: dark, stay (the block menu stays open), rules (experimental: the rules of own blocks are enforced), common (the Common tab), theme, code and menu (other colours for the Java and for the block menu), sizes. Anything unknown in the file is left out."""
         try:
             got = json.loads((HOME / "settings.json").read_text("utf-8"))
         except (OSError, ValueError):
@@ -60,11 +62,12 @@ class App:
     def _clean(got):
         sizes = got.get("sizes") if isinstance(got.get("sizes"), dict) else {}
         return dict(dark=got.get("dark") is True, stay=got.get("stay") is True, rules=got.get("rules") is True, common=got.get("common") is True, theme=got["theme"] if got.get("theme") in THEMES else THEMES[0],
+                    **{k: got[k] if got.get(k) in PALETTES else "" for k in ("code", "menu")},
                     sizes={k: v for k, v in sizes.items() if k in SIZES and type(v) in (int, float) and 0 < v < 5000})
 
     @property
     def dark(self):
-        return self.settings["dark"] or self.settings["theme"] == "ps1"   # that theme is always dark
+        return self.settings["dark"] or self.settings["theme"] in DARK_THEMES
 
     def api_settings(self, **changes):
         write_atomic(HOME / "settings.json", json.dumps(self._clean({**self.settings, **changes})).encode())
@@ -729,8 +732,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.share:   # a guest has a theme of their own
                 look = re.search(r"\bftclook=(\w+)\.([01])", self.headers.get("Cookie") or "")
                 name = look[1] if look and look[1] in THEMES else THEMES[0]
-                dark = bool(look and look[2] == "1") or name == "ps1"
-            dark = (' class="dark"' if dark else "") + (' data-guest=""' if self.server.share else "")
+                dark = bool(look and look[2] == "1") or name in DARK_THEMES
+            code, menu = ("", "") if self.server.share else (app.settings["code"], app.settings["menu"])   # a guest's come from their browser
+            code = code or (name if name in PALETTES else "")
+            dark = (f' data-code="{code}"' if code else "") + (f' data-menu="{menu}"' if menu else "") + (' class="dark"' if dark else "") + (' data-guest=""' if self.server.share else "")
             body = body.replace(b"<html ", f'<html data-theme="{name}"{dark} '.encode(), 1)
             if name != THEMES[0]:
                 body = body.replace(b"themes/seven.css", f"themes/{name}.css".encode()).replace(b'<link rel="stylesheet" href="vendor/7css/7.css">\n', b"")

@@ -18,8 +18,8 @@ input:not([type=checkbox], [type=color], [type=range]), textarea, select {
 select { appearance: none; padding-right: 20px; background: var(--arrow) no-repeat right 6px center, var(--field); }
 select option { background: var(--list); color: var(--text); }
 ::placeholder { color: var(--off); }
-html:is([data-theme=nes], [data-theme=ps1], [data-theme=modern]) input[type=range] { appearance: none; height: 16px; padding: 0; border: 0; background: linear-gradient(var(--line), var(--line)) no-repeat center / 100% 4px; }
-html:is([data-theme=nes], [data-theme=ps1], [data-theme=modern]) input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border: 0; border-radius: 7px; background: var(--accent); }
+html:not([data-theme=xp], [data-theme=w98]) input[type=range] { appearance: none; height: 16px; padding: 0; border: 0; background: linear-gradient(var(--line), var(--line)) no-repeat center / 100% 4px; }
+html:not([data-theme=xp], [data-theme=w98]) input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border: 0; border-radius: 7px; background: var(--accent); }
 input[type=checkbox] { position: absolute; appearance: none; margin: 0; opacity: 0; }
 input[type=checkbox] + label { display: inline-flex; align-items: center; position: relative; min-height: 15px; margin-left: 0; padding-left: 20px; }
 input[type=checkbox] + label::before { content: ""; position: absolute; left: 0; top: 1px; width: 13px; height: 13px; border: 1px solid var(--field-line); border-radius: min(var(--round), 3px); background: var(--field); }
@@ -42,6 +42,7 @@ ul[role=menu] button:not(:disabled):is(:hover, :focus-visible) span { color: inh
 menu[role=tablist] { display: flex; margin: 0; padding: 0 0 0 3px; list-style: none; }
 menu[role=tablist] button { min-width: 0; padding: 4px 10px; border-bottom: 0; }
 menu[role=tablist] button[aria-selected=true] { background: var(--paper); color: var(--text); }
+.shade [role=tabpanel] { padding: 10px 12px 12px; }
 [role=tabpanel] { background: var(--paper); border: 1px solid var(--line); }
 
 .window { background: var(--surface); border: 1px solid var(--line); border-radius: var(--round); color: var(--text); }

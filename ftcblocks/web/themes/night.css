@@ -1,0 +1,25 @@
+/* The shape of Modern with the colours of a code editor. The colours are in palettes.css:
+   bg: behind the code; low: darker; up: raised; edge: lines; pick: selected; fg, mut: letters; main, on: the colour of the theme and the letters on it. */
+.dark {
+  --text: var(--c-fg); --dim: var(--c-mut); --off: color-mix(in srgb, var(--c-mut) 65%, var(--c-bg)); --head: var(--c-fg); --title: var(--c-main); --link: var(--c-cyan); --ok: var(--c-green); --bad: var(--c-red);
+  --ground: var(--c-low); --bar: var(--c-bg); --panel: var(--c-bg); --surface: var(--c-bg); --paper: var(--c-bg); --line: var(--c-edge); --line-soft: color-mix(in srgb, var(--c-edge) 65%, var(--c-bg)); --dots: var(--c-edge); --split: var(--c-low);
+  --pick: var(--c-pick); --pick-line: var(--c-main); --pick-text: var(--c-fg); --point: var(--c-up); --point-line: var(--c-up); --pressed: var(--c-pick);
+  --ws: var(--c-bg); --toolbox: var(--c-bg); --flyout: var(--c-up); --list: var(--c-up); --list-line: var(--c-edge); --tip: var(--c-up); --config: var(--c-low); --welcome: var(--c-bg);
+  --card: var(--c-up); --bubble: var(--c-pick); --code: var(--c-low); --shade: #000a; --veil: color-mix(in srgb, var(--c-low) 70%, transparent);
+  --plus: color-mix(in srgb, var(--c-green) 22%, var(--c-bg)); --minus: color-mix(in srgb, var(--c-red) 25%, var(--c-bg));
+  --face: var(--c-up); --face-line: var(--c-edge); --field: var(--c-low); --field-line: var(--c-edge); --accent: var(--c-main); --accent-text: var(--c-on);
+}
+.dark button.default:not([role=tab]), .dark button.default:not([role=tab], :disabled):hover { background: var(--c-main); border-color: var(--c-main); color: var(--c-on); }
+.dark button.default:not([role=tab], :disabled):hover { filter: brightness(1.1); }
+.dark :focus-visible { outline-color: var(--c-main) !important; }
+.dark input[type=checkbox]:checked + label::before { background: var(--c-main); border-color: var(--c-main); }
+.dark input[type=checkbox]:checked + label::after { color: var(--c-on); }
+.dark #menu { background: var(--c-low); color: var(--c-main); border-bottom: 1px solid var(--c-edge); }
+.dark ul[role=menubar] > [role=menuitem]:is(:focus, :focus-within, :hover) { background: var(--c-up); }
+.dark ul[role=menu] { box-shadow: 0 8px 26px #0008; }
+.dark .title-bar { background: var(--c-up); color: var(--c-main); }
+.dark .title-bar-controls button[aria-label] { background: var(--c-edge); color: var(--c-fg); }
+
+.dark .blocklySvg pattern line { stroke: var(--c-edge); }
+.dark .blocklyScrollbarHandle { fill: var(--c-edge) !important; }
+.dark .term { background: var(--c-low); }
