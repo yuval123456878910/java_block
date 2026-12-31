@@ -49,9 +49,9 @@ def addresses():
         a for a in dict.fromkeys(found[3:]) if private(a) and not a.startswith("127.") and a not in found[:3]]
 
 
-def person(name, stays=False):
-    """always: the AIs that may change this person's files without asking. working: files marked as being worked on. stays: sits at this computer."""
-    return dict(name=name, path=None, seen=time.monotonic(), always=set(), working=set(), stays=stays)
+def person(name):
+    """always: the AIs that may change this person's files without asking. working: files marked as being worked on."""
+    return dict(name=name, path=None, seen=time.monotonic(), always=set(), working=set())
 
 
 class Share:
@@ -87,8 +87,9 @@ class Share:
                 self.guests.pop(t, None)
 
     def people(self, me):
+        """away: not connected, but the files this person marked still are."""
         now = time.monotonic()
-        return [dict(name=p["name"], path=p["path"], working=sorted(p["working"]), me=p is me) for p in [self.host, *list(self.guests.values())] if p is me or now - p["seen"] < AWAY]
+        return [dict(name=p["name"], path=p["path"], working=sorted(p["working"]), me=p is me, away=p is not me and now - p["seen"] >= AWAY) for p in [self.host, *list(self.guests.values())] if p is me or now - p["seen"] < AWAY or p["working"]]
 
     def stop(self):
         self.guests.clear()

@@ -113,7 +113,8 @@ answer before it edits, except when it changes a file with a command of its own.
 your window and taken out of the file again if you refuse. Closing or switching the file counts as leaving it.
 
 **I'm working on this file:** right-click a Java file (or use the **File** menu) to mark it. Then you are asked in the same way while you have another file
-open. A ✎ shows in the file list, with the name if it is somebody else's. Choose it again to remove the mark; it is remembered when you close the app.
+open. A ✎ shows in the file list, with the name if it is somebody else's. Choose it again to remove the mark. If you disconnect (close the page
+or the app, or lose the Wi-Fi), your marks stay for one hour, and an AI that wants to change those files is refused. After that they are removed.
 
 Google counts the free use of a key in requests per model, and sets the limits. To save requests, the open file goes along with
 your question, the chat starts with a Flash-Lite model, and at its limit it goes on with the next small model. The larger

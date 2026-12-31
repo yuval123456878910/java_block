@@ -14,13 +14,14 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
-let TOKEN = location.hash.slice(1) || sessionStorage.getItem('token') || '';
-sessionStorage.setItem('token', TOKEN);   // keeps working after a page reload
+const TOKENS = GUEST ? localStorage : sessionStorage;   // a guest who closes the page can come back as the same person
+let TOKEN = location.hash.slice(1) || TOKENS.getItem('token') || '';
+TOKENS.setItem('token', TOKEN);   // keeps working after a page reload
 history.replaceState(null, '', location.pathname);
 
 function setToken(token) {
   TOKEN = token;
-  sessionStorage.setItem('token', token);
+  TOKENS.setItem('token', token);
 }
 
 async function api(name, args = {}) {
@@ -32,7 +33,7 @@ async function api(name, args = {}) {
     throw new Error(GUEST ? 'The other computer does not answer. Your last change is not saved.' : 'FTC Blocks is no longer running. Start it again.');
   }
   if (res.status === 403 && GUEST) {
-    sessionStorage.removeItem('token');
+    TOKENS.removeItem('token');
     throw new Error('Sharing was turned off. When it is on again, reload this page to join.');
   }
   if (res.status === 403) throw new Error('This page has expired. Start FTC Blocks again.');

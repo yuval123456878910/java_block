@@ -173,7 +173,7 @@ def test_a_marked_file_asks_too(marked, demo):   # noqa: F811
     hook = Hook(marked, demo / TELEOP, "waitForStart();", "x();")
     q = question(marked.h, OTHER)
     assert q["path"] == TELEOP and not q["open"]
-    marked.host["seen"] -= 100   # the window is asleep: the question stays
+    marked.host["seen"] -= 60   # the window is in the background: the question stays
     time.sleep(.7)
     assert hook.p.poll() is None
     marked.h("answer_ask", id=q["id"], accept=False)
@@ -209,13 +209,52 @@ def test_a_guest_marks_a_file(both, demo):   # noqa: F811
         assert ask(both.port, "working", dict(path=bad, on=True), both.guest)[0] == 400
 
 
-def test_marks_follow_the_file_and_are_remembered(marked, demo):   # noqa: F811
-    moved = marked.h("rename_file", path=TELEOP, new="Driving")["moved"]
-    new = moved[TELEOP]
-    assert marked.h("people", path=None)["working"] == [new]
-    marked.api_open(str(demo))
+def test_marks_follow_the_file(marked, demo):   # noqa: F811
+    new = marked.h("rename_file", path=TELEOP, new="Driving")["moved"][TELEOP]
     assert marked.h("people", path=None)["working"] == [new]
     marked.h("delete", path=new)
     assert marked.h("people", path=None)["working"] == []
-    marked.api_open(str(demo))
-    assert marked.h("people", path=None)["working"] == []
+
+
+def test_marks_stay_for_an_hour_after_disconnecting(both, demo):   # noqa: F811
+    person = next(iter(both.shared.guests.values()))
+    both.h("people", path=None), both.g("people", path=None)
+    both.g("working", path=TELEOP, on=True)
+    person["seen"] -= asks.GONE - 60
+    got = Hook(both, demo / TELEOP, "waitForStart();", "x();").result()                   # at once: nobody is there to answer
+    assert got["permissionDecision"] == "deny" and "Noa (not connected right now)" in got["permissionDecisionReason"]
+    assert both.h("people", path=None)["people"][1] == dict(name="Noa", path=None, working=[TELEOP], me=False, away=True)   # the others still see the mark
+    assert both.g("people", path=None)["working"] == [TELEOP]                             # back in time
+    person["seen"] -= asks.GONE + 1
+    assert Hook(both, demo / TELEOP, "waitForStart();", "x();").result() is None
+    assert both.g("people", path=None)["working"] == []                                   # and coming back does not bring the marks back
+
+
+def test_the_app_is_started_again(marked, demo):   # noqa: F811
+    from ftcblocks import server
+    f = server.HOME / "working.json"
+
+    def again():
+        app = server.App()
+        app.api_open(str(demo))
+        return app.api_people(None)["working"]
+
+    assert again() == [TELEOP]
+    f.write_text(json.dumps({k: dict(v, seen=v["seen"] - asks.GONE) for k, v in json.loads(f.read_text()).items()}))
+    assert again() == []
+    for bad in ("[]", "{", '{"a": 1}'):
+        f.write_text(bad)
+        assert again() == []
+
+
+def test_codex_waits_for_who_comes_back(marked, demo):   # noqa: F811
+    marked.terms["codex"] = types.SimpleNamespace(running=True, installing=False, close=lambda: None)
+    marked.g("working", path=TELEOP, on=True), marked.h("working", path=TELEOP, on=False)
+    person = next(iter(marked.shared.guests.values()))
+    person["seen"] -= 600
+    text = (demo / TELEOP).read_text()
+    write(demo, "waitForStart();", "waitForStart(); // one")
+    marked.h("people", path=None)
+    assert marked.h("stamp", path=TELEOP)["held"]
+    marked.g("answer_ask", id=question(marked.g, None)["id"], accept=False)
+    assert (demo / TELEOP).read_text() == text

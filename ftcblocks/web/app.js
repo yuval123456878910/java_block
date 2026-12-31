@@ -493,7 +493,7 @@ function useProject(got) {
   defineBlocks(S_.info.specs);
   showPalette(S_.tab);
   drawTree();
-  if (S_.project) guard(() => Share.tick(true));   // the files marked last time
+  if (S_.project) guard(() => Share.tick(true));   // the files that are marked
   if (got.blockErrors?.length) say('My Blocks', got.blockErrors.join('\n'));
 }
 
@@ -940,7 +940,7 @@ guard(async () => {
   try {
     S_.info = await api('start');
   } catch (e) {
-    if (!GUEST || TOKEN && sessionStorage.getItem('token')) throw e;
+    if (!GUEST || TOKEN && TOKENS.getItem('token')) throw e;
     await Share.join();   // the host started sharing again, with another code
     S_.info = await api('start');
   }

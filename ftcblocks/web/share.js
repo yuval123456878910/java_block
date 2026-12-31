@@ -56,6 +56,7 @@ const Share = {
     }
     if (this.lost) { this.lost = false; status('Connected again'); }
     this.draw(got.people);
+    if (!first && !got.working.length && this.work.some((f) => S_.project.java.includes(f))) status('You were disconnected for an hour, so your files are no longer marked');
     this.mark(got.working, got.people);
     this.ask(got.asks);
     if (GUEST && this.version && got.version !== this.version) {   // the host opened another project
@@ -70,7 +71,7 @@ const Share = {
 
   /** Shows in the list of files who works on what. */
   mark(work, people = []) {
-    const others = JSON.stringify(people.filter((p) => !p.me && p.working.length).map((p) => [p.name, p.working]));
+    const others = JSON.stringify(people.filter((p) => !p.me && p.working.length).map((p) => [p.name, p.working, p.away]));
     if (work.join('\n') === this.work.join('\n') && others === this.others) return;
     this.work = work;
     this.others = others;
@@ -79,17 +80,18 @@ const Share = {
 
   /** [mark for the list, explanation], or nothing */
   marked(path) {
-    const names = JSON.parse(this.others || '[]').filter(([, files]) => files.includes(path)).map(([name]) => name);
+    const who = JSON.parse(this.others || '[]').filter(([, files]) => files.includes(path)), names = who.map(([name]) => name);
+    const away = who.filter(([, , off]) => off).map(([name]) => ` ${name} is not connected; the mark stays for one hour.`).join('');
     const mine = this.work.includes(path);
     if (!mine && !names.length) return null;
-    return [mine ? '✎' : '✎ ' + names[0], `${[...(mine ? ['You'] : []), ...names].join(', ')} ${mine || names.length > 1 ? 'are' : 'is'} working on this file. An AI has to ask before it changes it.`];
+    return [mine ? '✎' : '✎ ' + names[0], `${[...(mine ? ['You'] : []), ...names].join(', ')} ${mine || names.length > 1 ? 'are' : 'is'} working on this file. An AI has to ask before it changes it.${away}`];
   },
 
   async toggleWork(path) {
     if (!path) throw new Error('Open a file first.');
     const on = !this.work.includes(path);
     if (on && path === S_.path) await settle();
-    this.mark((await api('working', {path, on})).working, JSON.parse(this.others || '[]').map(([name, working]) => ({name, working})));
+    this.mark((await api('working', {path, on})).working, JSON.parse(this.others || '[]').map(([name, working, away]) => ({name, working, away})));
     const name = path.split('/').pop();
     status(on ? `You are working on ${name}: an AI has to ask before it changes it` : `${name} is no longer marked`);
   },
@@ -115,7 +117,7 @@ const Share = {
   },
 
   draw(people) {
-    const others = people.filter((p) => !p.me), file = (p) => (p.path ? p.path.split('/').pop() : 'no file open');
+    const others = people.filter((p) => !p.me && !p.away), file = (p) => (p.path ? p.path.split('/').pop() : 'no file open');
     const box = $('#st-people');
     box.hidden = !GUEST && !this.on;
     box.classList.toggle('bad', this.lost);

@@ -6,19 +6,29 @@ import time
 import uuid
 
 AWAY = 12     # seconds without a sign of life
+OFF = 90      # after this the person is not connected. Longer, because a browser lets a page in the background speak only once a minute
+GONE = 3600   # after this the files that the person marked are free again
 LIMIT = 600   # seconds to answer; no answer means no
 
 
 class Asks:
     def __init__(self, people):
-        self.everybody = people   # gives the list of all people: dict(name, path, seen, always, working, stays)
+        self.everybody = people   # gives the list of all people: dict(name, path, seen, always, working)
         self.open = {}            # id -> question
         self.news = threading.Condition(threading.RLock())
 
-    def on(self, path):
-        """Who has this file open now, or is working on it. The person at this computer keeps the marks also while the window is asleep."""
+    def sweep(self):
+        """Removes the marks of people who have been disconnected for an hour, so that an AI can go on."""
         now = time.monotonic()
-        return [p for p in self.everybody() if now - p["seen"] < AWAY and p["path"] == path or path in p["working"] and (p["stays"] or now - p["seen"] < AWAY)]
+        for p in self.everybody():
+            if p["working"] and now - p["seen"] > GONE:
+                p["working"].clear()
+
+    def on(self, path):
+        """Who has this file open now, or is working on it."""
+        self.sweep()
+        now = time.monotonic()
+        return [p for p in self.everybody() if now - p["seen"] < AWAY and p["path"] == path or path in p["working"]]
 
     def ask(self, who, path, before, after, skip=(), done=None):
         """Asks everybody who has the file open, except those in skip and those who always allow this AI. None if there is nobody to ask.
@@ -60,6 +70,8 @@ class Asks:
                     left = [p for p in q["needs"] if any(p is h for h in here) and not any(p is y for y in q["yes"]) and q["who"] not in p["always"]]
                     if not left:
                         q["answer"] = True
+                    elif not q["done"] and (off := [p for p in left if time.monotonic() - p["seen"] > OFF]):   # nobody there to answer: the AI does not have to wait
+                        q["answer"], q["by"] = False, off[0]["name"] + " (not connected right now)"
                     elif time.monotonic() > q["end"] and not q["done"]:
                         q["answer"], q["by"] = False, "nobody (there was no answer)"
                 if q["answer"] is not None:

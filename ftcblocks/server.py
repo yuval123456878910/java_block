@@ -38,7 +38,8 @@ class App:
         self.pick_folder = None   # set by the native window
         self.lock = threading.RLock()
         self.shared = None   # a share.Share while other people can join
-        self.host = share.person("Host", stays=True)
+        self.host = share.person("Host")
+        self.saved_marks = 0
         self.asks = asks.Asks(lambda: [self.host, *(list(self.shared.guests.values()) if self.shared else [])])
         self.allowed = {}   # file -> until when a change by Claude Code is expected, because it was allowed
         self.address, self.hook = None, secrets.token_urlsafe(24)   # for ask_edit.py; this key opens nothing else
@@ -124,8 +125,10 @@ class App:
         self.texts.clear()
         for x in self.asks.everybody():
             x["working"].clear()
-        self.host["working"].update(self._marks().get(str(self.project.root), []))
-        self._watch_marks()
+        old = self._marks().get(str(self.project.root))
+        if old and time.time() - old["seen"] < asks.GONE:
+            self.host["working"].update(old["files"])
+            self.host["seen"] = time.monotonic()
         if self.shared and not self.project.module:
             self._stop_sharing()
         self._reload_blocks()
@@ -166,12 +169,15 @@ class App:
     def api_people(self, path=None):
         """Who is here and which file they have open. version: another one means that the page has to be loaded again."""
         s, me = self.shared, self._me()
+        self.asks.sweep()   # first: who comes back after a long time has lost the marks
         me.update(path=path, seen=time.monotonic())
         if not self.project:
             return dict(people=[], version=None, asks=[], working=[])
         for p in list(self.project.known):
             if not self.asks.on(p) and not self.asks.held(p):
                 del self.project.known[p]
+        if me is self.host and me["working"] and time.monotonic() - self.saved_marks > 60:
+            self._save_marks()   # notes that this person is still here
         self._watch_marks()
         if path and path.endswith(".java"):
             self._notice(path)
@@ -194,27 +200,29 @@ class App:
             me["working"].add(path)
         else:
             me["working"].discard(path)
+        me.update(seen=time.monotonic())
         self._save_marks()
         self._watch_marks()
         self.asks.settle(True)
         return dict(working=sorted(me["working"]))
 
     def _marks(self):
-        """{project folder: [files]} of the person at this computer."""
+        """{project folder: dict(files, seen)} of the person at this computer, for when the app is started again within the hour."""
         try:
             got = json.loads((HOME / "working.json").read_text("utf-8"))
-        except (OSError, ValueError):
+            return {k: dict(files=[str(x) for x in v["files"]], seen=float(v["seen"])) for k, v in got.items()}
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
             return {}
-        return {k: [x for x in v if isinstance(x, str)] for k, v in got.items() if isinstance(v, list)} if isinstance(got, dict) else {}
 
     def _save_marks(self):
-        all_ = self._marks()
-        all_.pop(str(self.project.root), None)
+        now, root = time.time(), str(self.project.root)
+        every = {k: v for k, v in self._marks().items() if k != root and now - v["seen"] < asks.GONE}
         if self.host["working"]:
-            all_[str(self.project.root)] = sorted(self.host["working"])
+            every[root] = dict(files=sorted(self.host["working"]), seen=now)
+        self.saved_marks = time.monotonic()
         try:
             HOME.mkdir(parents=True, exist_ok=True)
-            write_atomic(HOME / "working.json", json.dumps(all_).encode())
+            write_atomic(HOME / "working.json", json.dumps(every).encode())
         except OSError:
             pass   # the marks still hold until the app is closed
 
