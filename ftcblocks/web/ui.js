@@ -18,6 +18,7 @@ const TOKENS = GUEST ? localStorage : sessionStorage;   // a guest who closes th
 let TOKEN = location.hash.slice(1) || TOKENS.getItem('token') || '';
 TOKENS.setItem('token', TOKEN);   // keeps working after a page reload
 history.replaceState(null, '', location.pathname);
+if (GUEST && sessionStorage.getItem('newLook')) { sessionStorage.removeItem('newLook'); location.reload(); }
 
 function setToken(token) {
   TOKEN = token;

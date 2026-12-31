@@ -1,5 +1,5 @@
 'use strict';
-// Several people in one project over Wi-Fi (experimental). The host turns it on; guests open the address in a browser.
+// Several people in one project over Wi-Fi (experimental). The host turns it on; guests join from their own app or open the address in a browser.
 
 const GUEST = 'guest' in document.documentElement.dataset;
 
@@ -13,6 +13,20 @@ const guestSettings = {
     return {};
   },
 };
+
+/** Came from the window of the own app (File > Join a friend's project), so there is a way back to it. */
+const FROM_APP = GUEST && (() => {
+  const look = /[?&]app=(\w+)\.([01])/.exec(location.search);
+  if (look) {
+    sessionStorage.setItem('fromApp', '1');
+    if (!guestSettings.read().theme) {   // the first time: the same colours as in the app
+      guestSettings.save({theme: look[1], dark: look[2] === '1'});
+      sessionStorage.setItem('newLook', '1');
+    }
+  }
+  return sessionStorage.getItem('fromApp') === '1';
+})();
+if (FROM_APP) document.documentElement.dataset.fromApp = '';
 
 if (GUEST) for (const part of ['code', 'menu']) if (guestSettings.read()[part]) document.documentElement.dataset[part] = guestSettings.read()[part];
 
@@ -35,12 +49,58 @@ const Share = {
         if (got.token) return got.token;
         error.hidden = false;
         error.textContent = got.error;
-      }]], 420);
+      }], ...(FROM_APP ? [['Back to my projects', 'back']] : [])], 420);
+      if (token === 'back') { history.back(); return new Promise(() => {}); }
       if (!token) continue;
       guestSettings.save({name: name.value});
       setToken(token);
       return;
     }
+  },
+
+  /** In the own app: goes to the project that a friend shares, in the same window. */
+  async joinFriend() {
+    const field = (id, more) => el('input', {type: 'text', id, spellcheck: false, autocomplete: 'off', ...more});
+    const address = field('friend-address', {placeholder: '192.168.1.20:8765', value: sessionStorage.getItem('friend') || ''});
+    const code = field('friend-code', {maxLength: 6, className: 'code'}), name = field('friend-name', {maxLength: 20, value: sessionStorage.getItem('friend-name') || ''});
+    const error = el('p', {className: 'bad', hidden: true, role: 'alert'});
+    let busy = false;
+    const url = await dialog('Join a friend’s project', el('div', {},
+      el('p', {}, 'Your friend turns on View > Settings > Experimental > Share this project over Wi-Fi. Then the address and the code are on their screen. You both have to be on the same Wi-Fi.'),
+      el('div', {className: 'form'}, el('label', {htmlFor: 'friend-address'}, 'Address'), address, el('label', {htmlFor: 'friend-code'}, 'Code'), code, el('label', {htmlFor: 'friend-name'}, 'Your name'), name),
+      error, el('p', {className: 'hint'}, 'Your own project stays as it is. File > Leave this project brings you back to it.')), [['Join', async () => {
+      if (busy) return;
+      busy = true;
+      error.hidden = false;
+      error.className = '';
+      error.textContent = 'Connecting…';
+      try {
+        await settle();   // your own last change is saved first
+        const got = await api('join_friend', {address: address.value, name: name.value, code: code.value});
+        sessionStorage.setItem('friend', address.value);
+        sessionStorage.setItem('friend-name', name.value);
+        return got.url;
+      } catch (e) {
+        error.className = 'bad';
+        error.textContent = e.message;
+      } finally {
+        busy = false;
+      }
+    }], ['Cancel', null]], 460);
+    if (url) location.assign(url);
+  },
+
+  /** Back from the project of a friend to the own app. */
+  async leave() {
+    if (!FROM_APP) throw new Error('Close this page to leave the project.');
+    try {
+      await settle();
+    } catch (e) {
+      if (!await ask('Leave this project', e.message + ' Leave anyway?', 'Leave', 'Stay')) return;
+      fromBlocks.cancel();
+      S_.saved = cm.getValue();
+    }
+    history.back();
   },
 
   /** Tells the others which file is open here, and hears who else is there. */
@@ -148,7 +208,7 @@ const Share = {
       }});
       const name = el('input', {type: 'text', id: 'share-name', maxLength: 20, value: sharing?.name || this.name || '', placeholder: 'Host', disabled: this.on, oninput: () => { this.name = name.value; }});
       out.replaceChildren(el('div', {}, box, el('label', {htmlFor: 'set-share'}, 'Share this project over Wi-Fi')),
-        sharing ? el('div', {className: 'share-now'}, el('p', {}, 'On the other computer, on the same Wi-Fi, open this address in a browser:'),
+        sharing ? el('div', {className: 'share-now'}, el('p', {}, 'On the other computer, on the same Wi-Fi, choose File > Join a friend’s project and type this address, or open it in a browser:'),
           ...(sharing.urls.length ? sharing.urls.map((u) => el('p', {}, el('b', {className: 'share-url'}, u))) : [el('p', {className: 'bad'}, 'This computer is not on a network.')]),
           el('p', {}, 'Code: ', el('b', {className: 'share-code'}, sharing.code)))
           : el('div', {className: 'row'}, el('label', {htmlFor: 'share-name'}, 'Your name'), name),

@@ -5,8 +5,11 @@ shown on the first computer. They may edit the code; everything that runs progra
 """
 
 import difflib
+import http.client
 import ipaddress
+import json
 import os
+import re
 import secrets
 import socket
 import threading
@@ -47,6 +50,30 @@ def addresses():
         pass
     return [a for a in dict.fromkeys(reversed(found[:3])) if private(a) and not a.startswith("127.")] + [
         a for a in dict.fromkeys(found[3:]) if private(a) and not a.startswith("127.") and a not in found[:3]]
+
+
+def join_friend(address, name, code):
+    """Joins the project that somebody else shares, at the address on their screen. -> (its address, the token)"""
+    m = re.fullmatch(r"(?:http://)?(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?/?", str(address).strip(), re.I | re.A)
+    if not m or not private(m[1]) or not 0 < int(m[2] or PORT) < 65536:
+        raise ValueError(f"Type the address as it is on your friend's screen, such as 192.168.1.20:{PORT}.")
+    if not str(code).strip():
+        raise ValueError("Type the code that is on your friend's screen.")
+    host, port = m[1], int(m[2] or PORT)
+    c = http.client.HTTPConnection(host, port, timeout=8)   # not through a proxy: it is on the same network
+    try:
+        c.request("POST", "/api/join", json.dumps(dict(name=clean_name(name), code=str(code).strip()[:20])))
+        got = json.loads(c.getresponse().read(10_000))
+        token, error = got.get("token"), got.get("error")
+    except OSError:
+        raise ValueError("Your friend's computer does not answer. Check the address, that you are on the same Wi-Fi, and that sharing is still on.") from None
+    except (ValueError, AttributeError, http.client.HTTPException):
+        token = error = None
+    finally:
+        c.close()
+    if isinstance(token, str) and re.fullmatch(r"[\w-]{10,100}", token, re.A):
+        return f"http://{host}:{port}", token
+    raise ValueError(str(error)[:200] if error else "There is no shared project at this address.")
 
 
 def person(name):

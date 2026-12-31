@@ -57,7 +57,8 @@ browser instead. `--browser` does the same anywhere.
   ran and what the code prints with `System.out.println`. Errors from before you connected are read too. After **Compile to robot** it runs by itself,
   and it warns if you changed the line since. Telemetry stays on the Driver Station, and so does the message about a loop that the robot could still stop by itself.
 - **Working together (experimental):** **View > Settings > Experimental > Share this project over Wi-Fi** shows an address and a code.
-  Others on the same Wi-Fi open the address in a browser, and everybody edits the same code at the same time. See below.
+  Others on the same Wi-Fi choose **File > Join a friend's project** in their own app and type them in, or open the address in a browser.
+  Everybody edits the same code at the same time. See below.
 - **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group.
   `ensure: <return> > 10` at the top of a function checks every value it returns: a written-out value that breaks it gets a warning
   at once, also in a call such as `f(7)`, and any other value is checked while the robot runs (the OpMode stops with a message). The other blocks are `allow if`,
@@ -104,6 +105,7 @@ browser instead. `--browser` does the same anywhere.
 
 ## Working together
 
+- **File > Leave this project** brings you from a friend's project back to your own. Your friend's app has to be up to date for this menu item.
 - Changes in different places of one file are put together. If two people change the same lines, one of them is asked what to keep.
 - Guests can change, add and delete the project's code. They cannot open a terminal, run Gradle or tests, use the AI or see other files.
 - Code that guests write runs on your computer when you run tests or Gradle, and the connection is not encrypted. Share only with people

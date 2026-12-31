@@ -745,7 +745,7 @@ function drawWelcome() {
     el('p', {}, p ? 'Choose a file on the left, or start a new one.' : 'For an FTC robot, open the FtcRobotController folder you use in Android Studio. For regular Java, without a robot, make a new Java project or open a folder with Java files. Everything you build with blocks is written to your Java files as you go.'),
     el('div', {className: 'links'}, p
       ? [el('button', {onclick: () => run('new')}, 'New Java file…'), el('button', {className: 'ftc', onclick: () => run('newConfig')}, 'New robot configuration…')]
-      : [el('button', {onclick: () => run('open')}, 'Open project…'), el('button', {onclick: () => run('newJava')}, 'New Java project (no robot)…')]),
+      : [el('button', {onclick: () => run('open')}, 'Open project…'), el('button', {onclick: () => run('newJava')}, 'New Java project (no robot)…'), el('button', {onclick: () => run('joinFriend')}, 'Join a friend’s project…')]),
     !p && S_.info.recent.length ? el('div', {className: 'recent'}, el('h2', {}, 'Recent projects'),
       S_.info.recent.map((r) => el('button', {onclick: () => guard(() => openProject(r))}, r))) : null].filter(Boolean));
 }
@@ -774,6 +774,8 @@ const FOLDABLE = ['java_method', 'java_constructor'];
 const COMMANDS = {
   open: chooseProject,
   newJava: newJavaProject,
+  joinFriend: () => Share.joinFriend(),
+  leaveFriend: () => Share.leave(),
   runProgram: () => Tools.run(),
   new: () => newFile('java'),
   newConfig: () => newFile('config'),

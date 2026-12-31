@@ -20,7 +20,7 @@ from .project import HOME, Project, ProjectError, custom_spec, scan_configs, sta
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
-UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "hook", "log_poll"}   # these wait for something, so must not hold the lock
+UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "join_friend", "hook", "log_poll"}   # these wait for something, so must not hold the lock
 
 PALETTES = ("tokyo", "catppuccin", "dracula", "monokai", "synthwave")   # themes whose colours can also be used for only the code or the block menu; see web/palettes.css
 DARK_THEMES = ("ps1", *PALETTES)   # always dark
@@ -188,6 +188,14 @@ class App:
                             raise
                 self.shared = new
             return dict(sharing=self._sharing())
+
+    def api_join_friend(self, address, name, code):
+        """The page to go to, in the same window. The colours go along for the first visit."""
+        try:
+            at, token = share.join_friend(address, name, code)
+        except ValueError as e:
+            raise ProjectError(str(e)) from None
+        return dict(url=f"{at}/?app={self.settings['theme']}.{int(self.dark)}#{token}")
 
     def api_people(self, path=None):
         """Who is here and which file they have open. version: another one means that the page has to be loaded again."""

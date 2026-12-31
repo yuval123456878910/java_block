@@ -184,3 +184,23 @@ def test_gradle(demo, tmp_path, monkeypatch):
 def test_gradle_on_windows():
     program, rest = terminal.windows_command(r"C:\my robot\gradlew.bat", ":TeamCode:assembleDebug", "--info")
     assert rest == ' /d /s /c ""C:\\my robot\\gradlew.bat" :TeamCode:assembleDebug --info"'
+
+
+def test_join_from_the_own_app(shared, tmp_path):
+    app, code = App(), shared.shared.code
+    at = f"127.0.0.1:{shared.port}"
+    for address in (at, f" http://{at}/ "):
+        url = app.api_join_friend(address, "Tal", code.lower())["url"]
+        assert url.startswith(f"http://{at}/?app=seven.0#")
+        assert ask(shared.port, "start", token=url.split("#")[1])[0] == 200
+    with pytest.raises(ProjectError, match="right code"):
+        app.api_join_friend(at, "Tal", "AAAAAA")
+    with pytest.raises(ProjectError, match="Type the code"):
+        app.api_join_friend(at, "Tal", " ")
+    with pytest.raises(ProjectError, match="does not answer"):
+        app.api_join_friend("127.0.0.1:1", "Tal", code)
+    for address in ("8.8.8.8", "evil.example", "https://127.0.0.1", "127.0.0.1:99999", "127.0.0.1:8765/x", "a@127.0.0.1", "999.1.1.1", ""):
+        with pytest.raises(ProjectError, match="Type the address"):
+            app.api_join_friend(address, "Tal", code)
+    with pytest.raises(ProjectError, match="no shared project"):   # a normal window of the app, not a shared project
+        app.api_join_friend(f"127.0.0.1:{shared.main}", "Tal", code)
