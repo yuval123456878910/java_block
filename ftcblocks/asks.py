@@ -1,4 +1,4 @@
-"""An AI wants to change a file that somebody has open: that person is asked first."""
+"""An AI wants to change a file that somebody has open, or marked as "I'm working on this file": that person is asked first."""
 
 import difflib
 import threading
@@ -11,14 +11,14 @@ LIMIT = 600   # seconds to answer; no answer means no
 
 class Asks:
     def __init__(self, people):
-        self.everybody = people   # gives the list of all people: dict(name, path, seen, always)
+        self.everybody = people   # gives the list of all people: dict(name, path, seen, always, working, stays)
         self.open = {}            # id -> question
         self.news = threading.Condition(threading.RLock())
 
     def on(self, path):
-        """Who has this file open now."""
+        """Who has this file open now, or is working on it. The person at this computer keeps the marks also while the window is asleep."""
         now = time.monotonic()
-        return [p for p in self.everybody() if p["path"] == path and now - p["seen"] < AWAY]
+        return [p for p in self.everybody() if now - p["seen"] < AWAY and p["path"] == path or path in p["working"] and (p["stays"] or now - p["seen"] < AWAY)]
 
     def ask(self, who, path, before, after, skip=(), done=None):
         """Asks everybody who has the file open, except those in skip and those who always allow this AI. None if there is nobody to ask.
@@ -84,7 +84,7 @@ class Asks:
 
     def for_person(self, person):
         with self.news:
-            return [dict(id=q["id"], who=q["who"], path=q["path"], diff=q["diff"], held=bool(q["done"])) for q in self.open.values()
+            return [dict(id=q["id"], who=q["who"], path=q["path"], diff=q["diff"], held=bool(q["done"]), open=person["path"] == q["path"]) for q in self.open.values()
                     if any(p is person for p in q["needs"]) and not any(p is person for p in q["yes"])]
 
 

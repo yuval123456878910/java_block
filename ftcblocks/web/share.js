@@ -15,6 +15,8 @@ const guestSettings = {
 };
 
 const Share = {
+  work: [],   // the files marked as "I'm working on this file"
+  others: '',
   on: false, now: null, name: '', version: null, lost: false,
 
   /** Asks a guest for a name and the code. */
@@ -40,8 +42,8 @@ const Share = {
   },
 
   /** Tells the others which file is open here, and hears who else is there. */
-  async tick() {
-    if (!GUEST && !this.on && !Terms.some((t) => t.running) && $('#ask').hidden) return;
+  async tick(first) {
+    if (!first && !GUEST && !this.on && !this.work.length && !Terms.some((t) => t.running) && $('#ask').hidden) return;
     let got;
     try {
       got = await api('people', {path: $('#view-config').hidden ? S_.path : Cfg.path});
@@ -54,6 +56,7 @@ const Share = {
     }
     if (this.lost) { this.lost = false; status('Connected again'); }
     this.draw(got.people);
+    this.mark(got.working, got.people);
     this.ask(got.asks);
     if (GUEST && this.version && got.version !== this.version) {   // the host opened another project
       await settle().catch(() => {});
@@ -64,6 +67,32 @@ const Share = {
     if (++this.count % 4 === 0) await lookForFiles().catch(() => {});
   },
   count: 0,
+
+  /** Shows in the list of files who works on what. */
+  mark(work, people = []) {
+    const others = JSON.stringify(people.filter((p) => !p.me && p.working.length).map((p) => [p.name, p.working]));
+    if (work.join('\n') === this.work.join('\n') && others === this.others) return;
+    this.work = work;
+    this.others = others;
+    drawTree();
+  },
+
+  /** [mark for the list, explanation], or nothing */
+  marked(path) {
+    const names = JSON.parse(this.others || '[]').filter(([, files]) => files.includes(path)).map(([name]) => name);
+    const mine = this.work.includes(path);
+    if (!mine && !names.length) return null;
+    return [mine ? '✎' : '✎ ' + names[0], `${[...(mine ? ['You'] : []), ...names].join(', ')} ${mine || names.length > 1 ? 'are' : 'is'} working on this file. An AI has to ask before it changes it.`];
+  },
+
+  async toggleWork(path) {
+    if (!path) throw new Error('Open a file first.');
+    const on = !this.work.includes(path);
+    if (on && path === S_.path) await settle();
+    this.mark((await api('working', {path, on})).working, JSON.parse(this.others || '[]').map(([name, working]) => ({name, working})));
+    const name = path.split('/').pop();
+    status(on ? `You are working on ${name}: an AI has to ask before it changes it` : `${name} is no longer marked`);
+  },
 
   /** An AI wants to change the file that is open here. It does not take the keyboard, so that nobody says yes while typing. */
   ask(asks) {
@@ -79,10 +108,10 @@ const Share = {
     });
     box.replaceChildren(el('div', {className: 'window active'}, el('div', {className: 'title-bar'}, el('div', {className: 'title-bar-text'}, `${q.who} wants to change ${q.path.split('/').pop()}`)),
       el('div', {className: 'window-body has-space'},
-        el('p', {}, q.held ? 'You have this file open. You get this change only if you allow it; otherwise it is taken back.' : 'You have this file open. It is changed only if you allow it.'),
+        el('p', {}, (q.open ? 'You have this file open. ' : 'You are working on this file. ') + (q.held ? 'You get this change only if you allow it; otherwise it is taken back.' : 'It is changed only if you allow it.')),
         el('pre', {className: 'has-scrollbar', tabIndex: 0}, q.diff.map((l) => el('div', {className: {'+': 'plus', '-': 'minus', '@': 'at'}[l[0]] || ''}, l[0] === '@' ? '⋯' : l || ' '))),
         el('div', {className: 'row'}, el('button', {onclick: () => answer(true, false)}, 'Allow'), el('button', {onclick: () => answer(false, false)}, 'Don’t allow'),
-          el('button', {title: `Until the app is closed, ${q.who} may change any file you have open`, onclick: () => answer(true, true)}, 'Always allow')))));
+          el('button', {title: `Until the app is closed, ${q.who} may change any file you have open or are working on`, onclick: () => answer(true, true)}, 'Always allow')))));
   },
 
   draw(people) {

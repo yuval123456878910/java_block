@@ -155,3 +155,67 @@ def test_edits():
     assert asks.edited("a b a", "Edit", dict(old_string="a", new_string="c", replace_all=True)) == "c b c"
     assert asks.edited("a b", "MultiEdit", dict(edits=[dict(old_string="a", new_string="c"), dict(old_string="c b", new_string="d")])) == "d"
     assert asks.edited("a", "Edit", dict(old_string="x", new_string="c")) is None and asks.edited("a", "Write", dict(content="z")) == "z"
+
+
+OTHER = TELEOP.replace(TELEOP.rsplit("/", 1)[1], "Lift.java")
+
+
+@pytest.fixture
+def marked(both, demo):   # noqa: F811
+    """Somebody works on TELEOP, but has another file open."""
+    (demo / OTHER).write_text("class Lift {}\n")
+    both.h("people", path=OTHER)
+    assert both.h("working", path=TELEOP, on=True)["working"] == [TELEOP]
+    return both
+
+
+def test_a_marked_file_asks_too(marked, demo):   # noqa: F811
+    hook = Hook(marked, demo / TELEOP, "waitForStart();", "x();")
+    q = question(marked.h, OTHER)
+    assert q["path"] == TELEOP and not q["open"]
+    marked.host["seen"] -= 100   # the window is asleep: the question stays
+    time.sleep(.7)
+    assert hook.p.poll() is None
+    marked.h("answer_ask", id=q["id"], accept=False)
+    assert hook.result()["permissionDecision"] == "deny"
+    marked.h("working", path=TELEOP, on=False)
+    assert Hook(marked, demo / TELEOP, "waitForStart();", "x();").result() is None
+
+
+def test_codex_and_a_marked_file(marked, demo):   # noqa: F811
+    marked.terms["codex"] = types.SimpleNamespace(running=True, installing=False, close=lambda: None)
+    text = (demo / TELEOP).read_text()
+    write(demo, "waitForStart();", "waitForStart(); // one")
+    q = question(marked.h, OTHER)
+    assert q["who"] == "Codex" and q["held"]
+    marked.h("answer_ask", id=q["id"], accept=False)
+    assert (demo / TELEOP).read_text() == text
+    write(demo, "waitForStart();", "waitForStart(); // two")
+    marked.h("answer_ask", id=question(marked.h, OTHER)["id"], accept=True)
+    assert "// two" in (demo / TELEOP).read_text()
+    saved = marked.g("write", path=TELEOP, text=text, stamp="force")                      # another person's change is no AI's
+    assert saved["stamp"] and not marked.h("people", path=OTHER)["asks"]
+
+
+def test_a_guest_marks_a_file(both, demo):   # noqa: F811
+    both.g("people", path=None), both.h("people", path=None)
+    both.g("working", path=TELEOP, on=True)
+    people = both.h("people", path=None)
+    assert people["working"] == [] and people["people"][1]["working"] == [TELEOP]
+    hook = Hook(both, demo / TELEOP, "waitForStart();", "x();")
+    both.g("answer_ask", id=question(both.g, None)["id"], accept=False)
+    assert "Noa" in hook.result()["permissionDecisionReason"]
+    for bad in ("../x.java", "buildSrc/Evil.java", "/etc/passwd"):
+        assert ask(both.port, "working", dict(path=bad, on=True), both.guest)[0] == 400
+
+
+def test_marks_follow_the_file_and_are_remembered(marked, demo):   # noqa: F811
+    moved = marked.h("rename_file", path=TELEOP, new="Driving")["moved"]
+    new = moved[TELEOP]
+    assert marked.h("people", path=None)["working"] == [new]
+    marked.api_open(str(demo))
+    assert marked.h("people", path=None)["working"] == [new]
+    marked.h("delete", path=new)
+    assert marked.h("people", path=None)["working"] == []
+    marked.api_open(str(demo))
+    assert marked.h("people", path=None)["working"] == []

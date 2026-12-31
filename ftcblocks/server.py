@@ -38,7 +38,7 @@ class App:
         self.pick_folder = None   # set by the native window
         self.lock = threading.RLock()
         self.shared = None   # a share.Share while other people can join
-        self.host = share.person("Host")
+        self.host = share.person("Host", stays=True)
         self.asks = asks.Asks(lambda: [self.host, *(list(self.shared.guests.values()) if self.shared else [])])
         self.allowed = {}   # file -> until when a change by Claude Code is expected, because it was allowed
         self.address, self.hook = None, secrets.token_urlsafe(24)   # for ask_edit.py; this key opens nothing else
@@ -122,6 +122,10 @@ class App:
         self.api_term_close()
         self._recent(str(self.project.root))
         self.texts.clear()
+        for x in self.asks.everybody():
+            x["working"].clear()
+        self.host["working"].update(self._marks().get(str(self.project.root), []))
+        self._watch_marks()
         if self.shared and not self.project.module:
             self._stop_sharing()
         self._reload_blocks()
@@ -164,19 +168,82 @@ class App:
         s, me = self.shared, self._me()
         me.update(path=path, seen=time.monotonic())
         if not self.project:
-            return dict(people=[], version=None, asks=[])
+            return dict(people=[], version=None, asks=[], working=[])
         for p in list(self.project.known):
             if not self.asks.on(p) and not self.asks.held(p):
                 del self.project.known[p]
+        self._watch_marks()
         if path and path.endswith(".java"):
             self._notice(path)
         self.asks.settle(True)
+        working = sorted(me["working"])
         if not s:
-            return dict(people=[], version=None, asks=self.asks.for_person(me))
+            return dict(people=[], version=None, asks=self.asks.for_person(me), working=working)
         now = self.settings
-        return dict(people=s.people(me), asks=self.asks.for_person(me), version=f"{self.project.root.name}|{hash(str(self.project.root))}|{now['rules']}|{now['common']}")
+        return dict(people=s.people(me), working=working, asks=self.asks.for_person(me), version=f"{self.project.root.name}|{hash(str(self.project.root))}|{now['rules']}|{now['common']}")
 
-    # ---- an AI wants to change a file that somebody has open
+    # ---- files marked as "I'm working on this file"
+
+    def api_working(self, path, on):
+        """Marks a file, so that an AI has to ask before it changes it, also while another file is open."""
+        me = self._me()
+        if on:
+            path = self._need().for_guest(path)   # the way it is written in the list
+            if not path.endswith(".java"):
+                raise ProjectError("Only Java files can be marked.")
+            me["working"].add(path)
+        else:
+            me["working"].discard(path)
+        self._save_marks()
+        self._watch_marks()
+        self.asks.settle(True)
+        return dict(working=sorted(me["working"]))
+
+    def _marks(self):
+        """{project folder: [files]} of the person at this computer."""
+        try:
+            got = json.loads((HOME / "working.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {k: [x for x in v if isinstance(x, str)] for k, v in got.items() if isinstance(v, list)} if isinstance(got, dict) else {}
+
+    def _save_marks(self):
+        all_ = self._marks()
+        all_.pop(str(self.project.root), None)
+        if self.host["working"]:
+            all_[str(self.project.root)] = sorted(self.host["working"])
+        try:
+            HOME.mkdir(parents=True, exist_ok=True)
+            write_atomic(HOME / "working.json", json.dumps(all_).encode())
+        except OSError:
+            pass   # the marks still hold until the app is closed
+
+    def _move_marks(self, moved):
+        """moved: {old path: new path, or None when the file was deleted}"""
+        for x in self.asks.everybody():
+            for old, new in moved.items():
+                if old in x["working"]:
+                    x["working"].discard(old)
+                    x["working"].update([new] if new else [])
+        self._save_marks()
+
+    def _watch_marks(self):
+        """Keeps the last text of the marked files, and sees when one was changed."""
+        p = self.project
+        for path in sorted(set().union(*(x["working"] for x in self.asks.everybody()))):
+            try:
+                if path in p.known:
+                    self._notice(path)
+                    if (path, p.known[path]) in self.texts:
+                        self.texts.move_to_end((path, p.known[path]))
+                elif p.stamp(path):
+                    text, st = p.read(path)
+                    self._remember(path, st, text)
+                    p.known[path] = st
+            except (ProjectError, OSError):   # it cannot be read right now
+                pass
+
+    # ---- an AI wants to change a file that somebody has open or is working on
 
     def _me(self):
         return getattr(CALLER, "person", None) or self.host
@@ -200,7 +267,7 @@ class App:
             return {}
         q = self.asks.ask("Claude Code", path, before, after)
         if q and not self.asks.wait(q):
-            return dict(decision="deny", reason=f"Refused by {q['by']}, who has this file open in FTC Blocks. Do not change it another way; ask the user what to do.")
+            return dict(decision="deny", reason=f"Refused by {q['by']}, who is working on this file in FTC Blocks. Do not change it another way; ask the user what to do.")
         self.allowed[path] = time.monotonic() + 600
         # This computer's owner said yes, so Claude Code need not ask the same again. If only guests did, it still asks.
         return dict(decision="allow", reason="Allowed in FTC Blocks") if any(x is self.host for x in here) else {}
@@ -427,6 +494,7 @@ class App:
     def api_delete(self, path):
         p = self._need()
         p.delete(path)
+        self._move_marks({path: None})
         return dict(project=p.info(), hardware=p.hardware())
 
     def api_rename(self, path, text, new, name=None, kind=None, offset=None):
@@ -444,12 +512,14 @@ class App:
         p = self._need()
         moved, n = p.rename_class(name, new)
         p.known.clear()   # these came from this app
+        self._move_marks(moved)
         return dict(project=p.info(), moved=moved, message=f"Renamed “{name}” to “{new}” in {n} file{'s' if n > 1 else ''}")
 
     def api_rename_file(self, path, new):
         p = self._need()
         moved = p.rename_file(path, new)
         p.known.clear()
+        self._move_marks(moved)
         return dict(project=p.info(), moved=moved, message=f"Renamed to {next(iter(moved.values()), path).rsplit('/', 1)[-1]}")
 
     def api_copy_file(self, path, new):

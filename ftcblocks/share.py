@@ -20,7 +20,7 @@ MOST = 12   # guests at the same time
 
 # What a guest may ask for. Anything else, such as terminals, Gradle, tests, the assistants and other folders, is only for the host.
 GUEST = {"start", "refresh", "read", "parse", "typed", "generate", "write", "stamp", "create", "delete", "rename", "rename_class", "rename_file", "copy_file",
-         "opmodes", "combine", "config_read", "config_write", "save_custom", "custom_stamp", "reload_blocks", "tests", "save_tests", "people", "answer_ask"}
+         "opmodes", "combine", "config_read", "config_write", "save_custom", "custom_stamp", "reload_blocks", "tests", "save_tests", "people", "answer_ask", "working"}
 
 
 def private(address):
@@ -49,9 +49,9 @@ def addresses():
         a for a in dict.fromkeys(found[3:]) if private(a) and not a.startswith("127.") and a not in found[:3]]
 
 
-def person(name):
-    """always: the AIs that may change this person's file without asking."""
-    return dict(name=name, path=None, seen=time.monotonic(), always=set())
+def person(name, stays=False):
+    """always: the AIs that may change this person's files without asking. working: files marked as being worked on. stays: sits at this computer."""
+    return dict(name=name, path=None, seen=time.monotonic(), always=set(), working=set(), stays=stays)
 
 
 class Share:
@@ -88,7 +88,7 @@ class Share:
 
     def people(self, me):
         now = time.monotonic()
-        return [dict(name=p["name"], path=p["path"], me=p is me) for p in [self.host, *list(self.guests.values())] if p is me or now - p["seen"] < AWAY]
+        return [dict(name=p["name"], path=p["path"], working=sorted(p["working"]), me=p is me) for p in [self.host, *list(self.guests.values())] if p is me or now - p["seen"] < AWAY]
 
     def stop(self):
         self.guests.clear()

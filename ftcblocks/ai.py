@@ -411,7 +411,7 @@ class Assistant:
         refused = self.ask_others and self.ask_others(path, old, new, lambda: self.stopping, lambda names: self.emit("asking", change=cid, text=f"Waiting for {names}…"))
         if refused:
             self.emit("refused", change=cid, text=f"Not allowed by {refused}")
-            raise AiError("The user stopped the work." if self.stopping else f"{refused}, who has this file open, did not allow this change. Nothing was changed.")
+            raise AiError("The user stopped the work." if self.stopping else f"{refused}, who is working on this file, did not allow this change. Nothing was changed.")
         try:
             with self.lock:   # look again: the file may have been edited while the user was deciding
                 old, new, st = change()

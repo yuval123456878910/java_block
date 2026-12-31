@@ -449,6 +449,7 @@ function folderTree(paths) {
 function drawTree() {
   const box = $('#tree'), p = S_.project, top = box.scrollTop;
   Cfg.drawPicker();
+  $('#work-state').textContent = Share.work.includes(S_.path) ? 'On' : 'Off';
   if (!p) return box.replaceChildren(el('p', {}, 'No project is open.'));
   if (Folders.root !== p.root) Object.assign(Folders, {closed: new Set(), root: p.root, shown: null});
   const current = $('#view-config').hidden ? S_.path : Cfg.path;
@@ -457,11 +458,12 @@ function drawTree() {
     Folders.shown = current;
   }
   const byName = (x, y) => x.localeCompare(y, undefined, {sensitivity: 'base', numeric: true});
+  const mark = (path) => { const m = Share.marked(path); return m ? el('span', {className: 'work', title: m[1]}, m[0] + ' ') : ''; };
   const file = (path) => el('li', {}, el('button', {
     className: path.endsWith('.xml') ? 'xml' : '', title: path, 'data-path': path, 'aria-current': String(path === current),
     onclick: () => guard(() => (path.endsWith('.xml') ? openConfig : openFile)(path)),
     onkeydown: (e) => { if (e.key === 'Delete') guard(() => deleteFile(path)); if (e.key === 'F2') { e.stopPropagation(); guard(() => renameFile(path)); } },
-  }, path.split('/').pop()),
+  }, mark(path), path.split('/').pop()),
   el('button', {className: 'del', title: 'Delete', 'aria-label': `Delete ${path.split('/').pop()}`, onclick: () => guard(() => deleteFile(path))}, '✕'));
   const inside = (node, path) => el('ul', {},
     [...node.dirs].sort(([x], [y]) => byName(x, y)).map(([name, sub]) => folder(name, sub, path ? path + '/' + name : name)),
@@ -491,6 +493,7 @@ function useProject(got) {
   defineBlocks(S_.info.specs);
   showPalette(S_.tab);
   drawTree();
+  if (S_.project) guard(() => Share.tick(true));   // the files marked last time
   if (got.blockErrors?.length) say('My Blocks', got.blockErrors.join('\n'));
 }
 
@@ -743,6 +746,7 @@ const COMMANDS = {
   new: () => newFile('java'),
   newConfig: () => newFile('config'),
   findConfigs: findConfigs,
+  working: () => Share.toggleWork($('#view-config').hidden ? S_.path : null),
   save: async () => { await settle(); status('Saved'); },
   deleteFile: () => deleteFile($('#view-config').hidden ? S_.path : Cfg.path),
   deleteBlock: () => {
