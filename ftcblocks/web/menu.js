@@ -237,6 +237,35 @@ function pasteAfter(b) {
   if (a && c && ws.connectionChecker.canConnect(a, c, false)) a.connect(c);
 }
 
+const SHORT_IFS = {rule_allow: 'true', rule_refuse: 'false', rule_return: null, rule_continue: null, rule_leave: null};
+
+/** Turns a block such as "return 0 only if …" into an if block with a return in it. In Java it gets { }, which keeps it that way. */
+function expandIf(b) {
+  const make = (state) => Blockly.serialization.blocks.append(state, ws, {recordUndo: true});
+  const move = (from, to) => { const kid = from.connection.targetBlock(); if (kid) to.connection.connect(kid.outputConnection); };
+  Blockly.Events.setGroup(true);
+  try {
+    const at = b.getRelativeToSurfaceXY(), value = SHORT_IFS[b.type];
+    const out = make({type: 'java_if', x: at.x, y: at.y, inputs: {DO0: {block: {type: 'java_return', ...(value ? {inputs: {VALUE: {block: {type: 'java_bool', fields: {V: value}}}}} : {})}}}});
+    let place = out.getInput('IF0');
+    if (b.type === 'rule_continue') {
+      const not = make({type: 'java_not'});
+      place.connection.connect(not.outputConnection);
+      place = not.getInput('A');
+    }
+    move(b.getInput('COND'), place);
+    if (b.type === 'rule_return') move(b.getInput('VALUE'), out.getInputTargetBlock('DO0').getInput('VALUE'));
+    if (b.getCommentText()) out.setCommentText(b.getCommentText());
+    const above = b.previousConnection.targetConnection;
+    b.unplug(true);
+    if (above) above.connect(out.previousConnection);   // what was below comes after it
+    b.dispose(false);
+    Blockly.common.setSelected(out);
+  } finally {
+    Blockly.Events.setGroup(false);
+  }
+}
+
 function setUpMenus() {
   const {registry, ScopeType} = Blockly.ContextMenuRegistry;
   const add = (id, weight, scopeType, displayText, preconditionFn, callback) => registry.register({id, weight, scopeType, displayText, preconditionFn, callback});
@@ -249,6 +278,7 @@ function setUpMenus() {
   add('renameBlock', .4, ScopeType.BLOCK, (s) => `Rename “${named(s.block).name}”…`, (s) => (!s.block.isInFlyout && named(s.block) ? 'enabled' : 'hidden'), (s) => guard(() => rename(named(s.block))));
   add('testBlock', .5, ScopeType.BLOCK, (s) => `Make a test for “${s.block.getFieldValue('NAME')}”…`, (s) => (!s.block.isInFlyout && s.block.type === 'java_method' && s.block.getFieldValue('TYPE').trim() !== 'void' ? 'enabled' : 'hidden'),
     (s) => run('tests', s.block.getFieldValue('NAME')));
+  add('expandIf', .38, ScopeType.BLOCK, 'Expand into an if block', (s) => (!s.block.isInFlyout && s.block.type in SHORT_IFS ? 'enabled' : 'hidden'), (s) => expandIf(s.block));
   const owner = (b) => { while (b && b.type !== 'java_method') b = b.getSurroundParent(); return b; };
   add('testRule', .5, ScopeType.BLOCK, 'Test this rule…', (s) => (!s.block.isInFlyout && s.block.type === 'rule_ensure' && owner(s.block) ? 'enabled' : 'hidden'), (s) => run('tests', owner(s.block).getFieldValue('NAME'), true));
   add('pasteHere', .1, ScopeType.WORKSPACE, 'Paste', (s) => (s.workspace !== ws ? 'hidden' : copied() ? 'enabled' : 'disabled'), () => pasteAfter(null));

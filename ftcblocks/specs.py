@@ -236,15 +236,16 @@ _T = [
     ("ftc_timer_get", "timer", "expr", "timer %T in %U", "$T.$U()",
      dict(T="name:timer=runtime", U="opt:seconds|milliseconds"), "Time since the last reset."),
     # ---- Rules
-    ("rule_allow", "rules", "stmt", "allow if %COND", ["if ($COND) return true;", "if ($COND) { return true; }"], dict(COND="value=true"),
+    # Only without { }: with them it is an ordinary if block, so that a short one can be expanded.
+    ("rule_allow", "rules", "stmt", "allow if %COND", "if ($COND) return true;", dict(COND="value=true"),
      "Ends the function with the answer true if the condition matches. Otherwise the next block runs."),
-    ("rule_refuse", "rules", "stmt", "refuse if %COND", ["if ($COND) return false;", "if ($COND) { return false; }"], dict(COND="value=false"),
+    ("rule_refuse", "rules", "stmt", "refuse if %COND", "if ($COND) return false;", dict(COND="value=false"),
      "Ends the function with the answer false if the condition matches. Otherwise the next block runs."),
-    ("rule_return", "rules", "stmt", "return %VALUE only if %COND", ["if ($COND) return $VALUE;", "if ($COND) { return $VALUE; }"],
+    ("rule_return", "rules", "stmt", "return %VALUE only if %COND", "if ($COND) return $VALUE;",
      dict(VALUE="value=0", COND="value=true"), "Returns the value if the condition matches. Otherwise the next block runs."),
-    ("rule_continue", "rules", "stmt", "only continue if %COND", ["if (!($COND)) return;", "if (!($COND)) { return; }"], dict(COND="value=true"),
+    ("rule_continue", "rules", "stmt", "only continue if %COND", "if (!($COND)) return;", dict(COND="value=true"),
      "Leaves the function here unless the condition matches."),
-    ("rule_leave", "rules", "stmt", "return only if %COND", ["if ($COND) return;", "if ($COND) { return; }"], dict(COND="value=false"),
+    ("rule_leave", "rules", "stmt", "return only if %COND", "if ($COND) return;", dict(COND="value=false"),
      "Leaves the function if the condition matches. Otherwise the next block runs."),
     # ---- Java templates
     ("java_override", "methods", "anno", "Override", "@Override", {}, "The method below replaces one from the parent class."),

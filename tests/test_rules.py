@@ -41,7 +41,7 @@ def kinds(registry):
 
 def test_returns_with_a_condition_become_rule_blocks_only_when_on():
     assert kinds(convert.Registry()) == []
-    assert kinds(convert.Registry(rules=True)) == ["allow", "refuse", "refuse", "return", "return", "continue", "leave", "leave"]
+    assert kinds(convert.Registry(rules=True)) == ["allow", "refuse", "return", "continue", "leave"]   # with { } it is an ordinary if block
 
 
 @pytest.mark.parametrize("name, java", [("allow", "if (true) return true;"), ("refuse", "if (false) return false;"), ("return", "if (true) return 0;"),

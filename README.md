@@ -61,7 +61,8 @@ browser instead. `--browser` does the same anywhere.
 - **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group.
   `ensure: <return> > 10` at the top of a function checks every value it returns: a written-out value that breaks it gets a warning
   at once, also in a call such as `f(7)`, and any other value is checked while the robot runs (the OpMode stops with a message). The other blocks are `allow if`,
-  `refuse if`, `return … only if`, `only continue if` and `return only if`. Each is one line of Java, such as `if (ready) return true;`.
+  `refuse if`, `return … only if`, `only continue if` and `return only if`. Each is one line of Java, such as `if (ready) return true;`. With `{ }` around the return it is an ordinary **if** block;
+  right-click a short one and choose **Expand into an if block** to get that.
 - **Rules for your own blocks:** with the same switch, **My blocks** lets you say where a
   block may go, that it is used only once, and which values it accepts. A block that breaks a rule does not snap in, and Java that
   breaks one gets a warning.
