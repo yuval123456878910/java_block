@@ -261,8 +261,8 @@ const Ai = {
     if (e.kind === 'saved') {
       const undo = el('button', {onclick: () => guard(async () => { await settle(); await api('ai_undo', {who, change: e.change}); this.follow(); })}, 'Undo');
       foot.replaceChildren(el('span', {className: 'ok'}, '✓ Saved'), undo);
-    } else foot.replaceChildren(el('span', {}, {undone: 'Undone', declined: 'Declined', failed: e.text}[e.kind]));
-    if (old) return;   // shown again after a page reload
+    } else foot.replaceChildren(el('span', {}, {undone: 'Undone', declined: 'Declined'}[e.kind] || e.text));
+    if (old || e.kind === 'asking' || e.kind === 'refused') return;   // shown again after a page reload
     if (e.created || e.removed) {
       S_.project = await api('refresh');
       if (e.removed && e.path === S_.path) { S_.path = null; cm.setValue(''); drawWelcome(); }

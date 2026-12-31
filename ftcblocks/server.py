@@ -1,25 +1,31 @@
-"""Local web server behind the window.  Listens on this computer only."""
+"""Local web server behind the window.  Listens on this computer only, unless the user shares the project (share.py)."""
 
 import json
 import mimetypes
 import os
+import re
 import secrets
 import sys
 import threading
+import time
 import traceback
 import webbrowser
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ai, combine, config, convert, gemini, refactor, specs, terminal, testing
-from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, scan_configs, write_atomic
+from . import ai, asks, combine, config, convert, gemini, refactor, share, specs, terminal, testing
+from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, scan_configs, stamp, write_atomic
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
-UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests"}   # these wait for something, so must not hold the lock
+UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "hook"}   # these wait for something, so must not hold the lock
 
 THEMES = ("seven", "xp", "w98", "nes", "ps1", "modern")   # the first is the normal one; see web/settings.js
-SIZES = {"blocks", "menu", "letters", "side", "java", "text", "config", "ai"}
+SIZES = {"blocks", "menu", "letters", "side", "java", "text", "config", "ai", "tools"}
+
+
+CALLER = threading.local()   # .person: who sent the request that this thread works on, if it is a guest
 
 
 class App:
@@ -31,6 +37,12 @@ class App:
         self.chats, self.terms = {}, {}   # by the name of the assistant: claude or gemini; claude, codex or agy
         self.pick_folder = None   # set by the native window
         self.lock = threading.RLock()
+        self.shared = None   # a share.Share while other people can join
+        self.host = share.person("Host")
+        self.asks = asks.Asks(lambda: [self.host, *(list(self.shared.guests.values()) if self.shared else [])])
+        self.allowed = {}   # file -> until when a change by Claude Code is expected, because it was allowed
+        self.address, self.hook = None, secrets.token_urlsafe(24)   # for ask_edit.py; this key opens nothing else
+        self.texts = OrderedDict()   # (file, stamp) -> text: the versions that people's changes started from
 
     # ---- looks
 
@@ -97,7 +109,9 @@ class App:
 
     def api_start(self):
         self._reload_blocks()
-        return dict(project=self.project.info() if self.project else None, recent=self._recent(), home=str(Path.home()),
+        guest = getattr(CALLER, "person", None)
+        return dict(project=self.project.info() if self.project else None, recent=[] if guest else self._recent(), home="" if guest else str(Path.home()),
+                    guest=guest and guest["name"], sharing=self._sharing(),
                     kinds={k: v[0] for k, v in NEW_FILES.items()}, native=bool(self.pick_folder),
                     sizes=self.settings["sizes"], stay=self.settings["stay"], rules=self.settings["rules"], **self.api_blocks())
 
@@ -107,8 +121,158 @@ class App:
             self.api_ai_new(who)
         self.api_term_close()
         self._recent(str(self.project.root))
+        self.texts.clear()
+        if self.shared and not self.project.module:
+            self._stop_sharing()
         self._reload_blocks()
         return dict(project=self.project.info(), **self.api_blocks())
+
+    # ---- other people on the same Wi-Fi
+
+    def _sharing(self):
+        s = self.shared
+        if not s or getattr(CALLER, "person", None):
+            return None
+        return dict(code=s.code, name=s.host["name"], urls=[f"http://{a}:{s.server.server_port}" for a in share.addresses()])
+
+    def _stop_sharing(self):
+        old, self.shared = self.shared, None
+        if old:
+            threading.Thread(target=old.stop, daemon=True).start()
+
+    def api_share(self, on, name=""):
+        with self.lock:
+            if not on:
+                self._stop_sharing()
+            elif not self.shared:
+                if not self._need().module:
+                    raise ProjectError("Only a project with a TeamCode folder can be shared.")
+                self.host["name"] = share.clean_name(name) or "Host"
+                new = share.Share(self.host)
+                for port in (share.PORT, 0):   # the usual one, so that the address stays the same
+                    try:
+                        new.server = listen(self, "0.0.0.0", port, new)
+                        break
+                    except OSError:
+                        if not port:
+                            raise
+                self.shared = new
+            return dict(sharing=self._sharing())
+
+    def api_people(self, path=None):
+        """Who is here and which file they have open. version: another one means that the page has to be loaded again."""
+        s, me = self.shared, self._me()
+        me.update(path=path, seen=time.monotonic())
+        if not self.project:
+            return dict(people=[], version=None, asks=[])
+        for p in list(self.project.known):
+            if not self.asks.on(p) and not self.asks.held(p):
+                del self.project.known[p]
+        if path and path.endswith(".java"):
+            self._notice(path)
+        self.asks.settle(True)
+        if not s:
+            return dict(people=[], version=None, asks=self.asks.for_person(me))
+        now = self.settings
+        return dict(people=s.people(me), asks=self.asks.for_person(me), version=f"{self.project.root.name}|{hash(str(self.project.root))}|{now['rules']}|{now['common']}")
+
+    # ---- an AI wants to change a file that somebody has open
+
+    def _me(self):
+        return getattr(CALLER, "person", None) or self.host
+
+    def api_answer_ask(self, id, accept, always=False):
+        self.asks.reply(id, self._me(), bool(accept), bool(always))
+        return {}
+
+    def api_hook(self, tool, given):
+        """Claude Code is about to edit a file: waits until everybody who has it open answered. No decision: Claude Code goes on as it always does."""
+        with self.lock:
+            p = self.project
+            try:
+                path = p.rel(p.path(given["file_path"]))
+                before = p.read(path)[0] if p.stamp(path) else ""
+            except (ProjectError, OSError, KeyError, TypeError, AttributeError):
+                return {}
+            after = asks.edited(before, tool, given)
+            here = self.asks.on(path)
+        if not here or after is None:
+            return {}
+        q = self.asks.ask("Claude Code", path, before, after)
+        if q and not self.asks.wait(q):
+            return dict(decision="deny", reason=f"Refused by {q['by']}, who has this file open in FTC Blocks. Do not change it another way; ask the user what to do.")
+        self.allowed[path] = time.monotonic() + 600
+        # This computer's owner said yes, so Claude Code need not ask the same again. If only guests did, it still asks.
+        return dict(decision="allow", reason="Allowed in FTC Blocks") if any(x is self.host for x in here) else {}
+
+    def _ask_others(self, path, before, after, stopped, waiting):
+        """For the chats: the host accepted already."""
+        q = self.asks.ask("The AI", path, before, after, skip=[self.host])
+        if q:
+            waiting(", ".join(x["name"] for x in q["needs"]))
+            if not self.asks.wait(q, stopped):
+                return q["by"] or "nobody"
+
+    def _notice(self, path):
+        """Codex and Antigravity write without asking. If the file changed while somebody has it open, that person is asked now, and "no" takes it back."""
+        p = self.project
+        st, old = p.stamp(path), p.known.get(path)
+        if st == old or st is None:
+            return
+        p.known[path] = st
+        if old is None:
+            return
+        if self.allowed.pop(path, 0) > time.monotonic():
+            return
+        who = next((terminal.PROGRAMS[k]["name"] for k, t in self.terms.items() if k in terminal.PROGRAMS and t.running and not t.installing), None)
+        before = self.texts.get((path, old))
+        if not who or before is None:
+            return
+        after = p.read(path)[0]
+        self._remember(path, st, after)
+        q = self.asks.held(path)
+        if q:   # more of the same
+            q["steps"].append((before, after))
+            q["diff"] += asks.diff(before, after)
+            return
+        steps = [(before, after)]
+        q = self.asks.ask(who, path, before, after, done=lambda yes: None if yes else self._take_back(path, steps))
+        if q:
+            q["steps"] = steps
+
+    def _take_back(self, path, steps):
+        p = self.project
+        now, st = p.read(path)
+        for before, after in reversed(steps):   # what people wrote in the meantime stays
+            now = share.merge(after, now, before)
+            if now is None:
+                raise ProjectError("This change could not be taken back, because the same lines were edited after it. Change them by hand.")
+        p._backup(p.path(path), p.path(path).read_bytes())
+        self._remember(path, p.write(path, now, st), now)
+
+    def _remember(self, path, st, text):
+        self.texts[path, st] = text
+        self.texts.move_to_end((path, st))
+        while len(self.texts) > 200:
+            self.texts.popitem(last=False)
+
+    def _together(self, path, text, st):
+        """Somebody else saved this file first: puts both changes into it, if they are not about the same lines."""
+        p, base = self._need(), self.texts.get((path, st))
+        if base is None or not p.stamp(path):
+            return None
+        theirs, now = p.read(path)
+        both = share.merge(base, text, theirs)
+        wrong = lambda t: convert.syntax_errors(convert.parse(t).root_node)
+        if both is None or path.endswith(".java") and wrong(both) and not wrong(text) and not wrong(theirs):
+            return None
+        new = p.write(path, both, now)
+        if new is None:
+            return None
+        mine = "mine-" + stamp(text.encode())   # what this person has on the screen, from where their next change starts
+        self._remember(path, mine, text)
+        self._remember(path, new, both)
+        return dict(stamp=new, conflict=False, text=both, mine=mine)
 
     def api_refresh(self):
         return self._need().info()
@@ -229,6 +393,10 @@ class App:
 
     def api_read(self, path):
         text, st = self._need().read(path)
+        self._remember(path, st, text)
+        if not self.asks.on(path):
+            p = self.project
+            p.known[path] = st
         return dict(text=text, stamp=st, hardware=self.project.hardware(), **self.api_parse(text))
 
     def api_parse(self, text):
@@ -245,7 +413,15 @@ class App:
         return dict(text=text, errors=errors, missing=[] if errors else convert.missing_imports(text, own))
 
     def api_write(self, path, text, stamp):
-        st = self._need().write(path, text, stamp)
+        if path in self._need().known and stamp != "force":
+            self._notice(path)
+        st = self.project.write(path, text, stamp)
+        if st is None and (self.shared or self.asks.held(path)):
+            both = self._together(path, text, stamp)
+            if both:
+                return both
+        if st:
+            self._remember(path, st, text)
         return dict(stamp=st, conflict=st is None)
 
     def api_delete(self, path):
@@ -267,11 +443,13 @@ class App:
     def api_rename_class(self, name, new):
         p = self._need()
         moved, n = p.rename_class(name, new)
+        p.known.clear()   # these came from this app
         return dict(project=p.info(), moved=moved, message=f"Renamed “{name}” to “{new}” in {n} file{'s' if n > 1 else ''}")
 
     def api_rename_file(self, path, new):
         p = self._need()
         moved = p.rename_file(path, new)
+        p.known.clear()
         return dict(project=p.info(), moved=moved, message=f"Renamed to {next(iter(moved.values()), path).rsplit('/', 1)[-1]}")
 
     def api_copy_file(self, path, new):
@@ -280,7 +458,9 @@ class App:
         return dict(project=p.info(), path=rel, message=f"Made {rel.rsplit('/', 1)[-1]}")
 
     def api_stamp(self, path):
-        return dict(stamp=self._need().stamp(path))
+        if path in self._need().known:
+            self._notice(path)
+        return dict(stamp=self.project.stamp(path), held=bool(self.asks.held(path)))
 
     def api_create(self, kind, name, package=""):
         if kind != "config" and kind not in NEW_FILES:
@@ -298,15 +478,28 @@ class App:
     # ---- the assistant
 
     def api_term_info(self, which):
+        if which == "shell":
+            return dict(found=True, installer=None)
+        if which == "gradle":
+            return dict(found=bool(self.project and terminal.gradle_folder(self.project.root)), installer=None)
         return dict(found=bool(terminal.find(which)), installer=terminal.installer(which))
 
-    def api_term_open(self, which, rows, cols, install=False):
-        """Starts a program of terminal.PROGRAMS, or its installer, unless one is running already."""
+    def api_term_open(self, which, rows, cols, install=False, task="build"):
+        """Starts a program of terminal.PROGRAMS, its installer, a plain terminal (shell) or Gradle, unless one is running already."""
         term, skill = self.terms.get(which), None
-        if not (term and term.running):
-            self.terms[which] = terminal.install(which, rows, cols) if install else terminal.start(which, self._need().root, rows, cols)
+        if which in ("shell", "gradle"):
+            if not (term and term.running):
+                root = self._need().root
+                self.terms[which] = terminal.shell(root, rows, cols) if which == "shell" else terminal.gradle(self.project, task, rows, cols)
+        elif not (term and term.running):
+            self.terms[which] = terminal.install(which, rows, cols) if install else self._start(which, rows, cols)
             skill = None if install else terminal.add_skill(which, self.project.root)
         return dict(skill=skill)
+
+    def _start(self, which, rows, cols):
+        ask = which == "claude" and self.address
+        return terminal.start(which, self._need().root, rows, cols, terminal.ask_first(HOME) if ask else (),
+                              dict(FTCBLOCKS_ASK=self.address + "/api/hook", FTCBLOCKS_ASK_KEY=self.hook) if ask else ())
 
     def api_term_poll(self, which, after=0):
         term = self.terms.get(which)
@@ -324,6 +517,12 @@ class App:
             term.resize(rows, cols)
         return {}
 
+    def api_term_stop(self, which):
+        term = self.terms.get(which)
+        if term:
+            term.close()
+        return {}
+
     def api_term_close(self):
         """Another project: the programs end, but an installation goes on."""
         for which, term in list(self.terms.items()):
@@ -336,6 +535,7 @@ class App:
         self._need()
         if who not in self.chats:
             self.chats[who] = dict(claude=ai.Assistant, gemini=gemini.Gemini)[who](self.project, self.lock)
+            self.chats[who].ask_others = self._ask_others
         return self.chats[who]
 
     def api_ai_new(self, who="claude"):
@@ -384,6 +584,7 @@ class App:
 
     def api_ai_undo(self, change, who="claude"):
         self._chat(who).undo(change)
+        self.project.known.clear()
         return {}
 
     # ---- robot configuration
@@ -422,7 +623,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _local(self):
         """Refuses requests that reached us through another host name (DNS rebinding)."""
-        ok = self.headers.get("Host") in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
+        if self.server.share:   # an address in numbers cannot be somebody's web site
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+            ok = self.server.app is not None and share.private(self.client_address[0]) and share.private(host)
+        else:
+            ok = self.headers.get("Host") in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
         if not ok:
             self.close_connection = True
             self._send(403, b"forbidden", "text/plain")
@@ -442,7 +647,12 @@ class Handler(BaseHTTPRequestHandler):
         if rel == "index.html":   # from the first moment, so that it does not flash in other colours
             app = self.server.app
             name = app.settings["theme"]
-            dark = ' class="dark"' if app.dark else ""
+            dark = app.dark
+            if self.server.share:   # a guest has a theme of their own
+                look = re.search(r"\bftclook=(\w+)\.([01])", self.headers.get("Cookie") or "")
+                name = look[1] if look and look[1] in THEMES else THEMES[0]
+                dark = bool(look and look[2] == "1") or name == "ps1"
+            dark = (' class="dark"' if dark else "") + (' data-guest=""' if self.server.share else "")
             body = body.replace(b"<html ", f'<html data-theme="{name}"{dark} '.encode(), 1)
             if name != THEMES[0]:
                 body = body.replace(b"themes/seven.css", f"themes/{name}.css".encode()).replace(b'<link rel="stylesheet" href="vendor/7css/7.css">\n', b"")
@@ -452,18 +662,25 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local():
             return
         size = int(self.headers.get("Content-Length") or 0)
-        if not secrets.compare_digest(self.headers.get("X-Token", ""), self.server.token) or size > MAX_BODY:
+        call, guests = self.path.removeprefix("/api/"), self.server.share
+        if guests and call == "join" and size < 1000:
+            return self._join(guests, self.rfile.read(size))
+        CALLER.person = guests.guests.get(self.headers.get("X-Token", "")) if guests else None
+        allowed = CALLER.person is not None if guests else secrets.compare_digest(self.headers.get("X-Token", "").encode(), (self.server.app.hook if call == "hook" else self.server.token).encode())
+        if not allowed or size > (MAX_BODY // 8 if guests else MAX_BODY):
             self.close_connection = True
             self._send(403, b"forbidden", "text/plain")
             return
         raw = self.rfile.read(size)
         app, code = self.server.app, 200
-        fn = getattr(app, "api_" + self.path.removeprefix("/api/"), None)
+        fn = getattr(app, "api_" + call, None)
         try:
             if fn is None:
                 raise ProjectError("Unknown request.")
             args = json.loads(raw or b"{}")
-            if self.path.removeprefix("/api/") in UNLOCKED:
+            if guests:
+                self._check(app, call, args)
+            if call in UNLOCKED:
                 out = fn(**args)
             else:
                 with app.lock:
@@ -471,17 +688,56 @@ class Handler(BaseHTTPRequestHandler):
         except (ProjectError, combine.CombineError, refactor.RenameError, ai.AiError, config.ConfigError, convert.TemplateError) as e:
             code, out = 400, dict(error=str(e))
         except OSError as e:
-            code, out = 400, dict(error=f"{e.strerror or e}: {e.filename or ''}".rstrip(": "))
+            code, out = 400, dict(error=f"{e.strerror or e}: {'' if guests else e.filename or ''}".rstrip(": "))
         except Exception as e:   # a bug: tell the user instead of dropping the connection
             traceback.print_exc(file=sys.stderr)
-            code, out = 500, dict(error=f"Internal error: {type(e).__name__}: {e}")
+            code, out = 500, dict(error="Something went wrong on the other computer." if guests else f"Internal error: {type(e).__name__}: {e}")
+        if guests:   # not where the project is on the other computer
+            info = out.get("project") if isinstance(out.get("project"), dict) else out
+            if "root" in info:
+                info["root"] = info["name"]
         self._send(code, json.dumps(out).encode(), "application/json")
+
+    @staticmethod
+    def _check(app, call, args):
+        """Refuses what a guest may not do."""
+        if call not in share.GUEST:
+            raise ProjectError("Only the person who shares this project can do that.")
+        if call in ("read", "write", "stamp", "config_read", "config_write", "rename", "combine"):
+            with app.lock:
+                p = app._need()
+                if call == "combine":
+                    for path in args.get("paths") or ():
+                        p.for_guest(path)
+                elif call != "stamp" and (call != "write" or p.stamp(args.get("path"))):
+                    p.for_guest(args.get("path"))
+                elif call == "write" and not p.path(args.get("path")).is_relative_to(p.java_dir):   # putting back a file that somebody deleted
+                    raise ProjectError("That file is not part of this project.")
+
+    def _join(self, guests, raw):
+        try:
+            got = json.loads(raw)
+            token = guests.join(got.get("name"), got.get("code"))
+            self._send(200 if token else 400, json.dumps(dict(token=token) if token else dict(error="That is not the right code.")).encode(), "application/json")
+        except (ValueError, AttributeError) as e:
+            self._send(400, json.dumps(dict(error=str(e))).encode(), "application/json")
+
+
+class Listener(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = share.REUSE
+
+
+def listen(app, address, port, guests=None):
+    """guests: a share.Share, for the server that other computers can reach."""
+    srv = Listener((address, port), Handler)
+    srv.app, srv.token, srv.share = app, secrets.token_urlsafe(24), guests
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
 
 
 def serve(app, port=0):
     """Starts the server in the background. Returns (server, url)."""
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    srv.daemon_threads = True
-    srv.app, srv.token = app, secrets.token_urlsafe(24)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    srv = listen(app, "127.0.0.1", port)
+    app.address = f"http://127.0.0.1:{srv.server_port}"
     return srv, f"http://127.0.0.1:{srv.server_port}/#{srv.token}"

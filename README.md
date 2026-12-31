@@ -41,6 +41,11 @@ browser instead. `--browser` does the same anywhere.
   can be set: `gamepad1.a = true`.
   **Rules are tests too:** a function with an `ensure` block is in the list by itself. The app tries up to about 3000 inputs (numbers from -1000 to 1000,
   or the range you write, such as `0 to 10`, and the gamepad parts it uses) and shows one that breaks the rule, such as `a = 5`.
+- **Terminal** (`` Ctrl+` ``, or **Run > Terminal**): an ordinary terminal at the bottom of the window, in your project folder.
+- **Gradle:** if the project has it (every FtcRobotController project does), the **Run** menu builds the code, installs it on the robot,
+  connects to a Control Hub over Wi-Fi, cleans, or runs another task. It needs Android Studio's Android SDK on this computer.
+- **Working together (experimental):** **View > Settings > Experimental > Share this project over Wi-Fi** shows an address and a code.
+  Others on the same Wi-Fi open the address in a browser, and everybody edits the same code at the same time. See below.
 - **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group.
   `ensure: <return> > 10` at the top of a function checks every value it returns: a written-out value that breaks it gets a warning
   at once, also in a call such as `f(7)`, and any other value is checked while the robot runs (the OpMode stops with a message). The other blocks are `allow if`,
@@ -75,9 +80,19 @@ browser instead. `--browser` does the same anywhere.
   (adding an `else`, or an argument) rewrites that block's own line in the standard layout.
 - Java without a block of its own shows as a grey “Java” block that you can click and edit.
 - While the Java has a syntax error the blocks pause, and come back when it is fixed.
-- It checks syntax only. Android Studio still builds the code and puts it on the robot.
+- The editor checks syntax only. **Run > Build** or Android Studio finds the other mistakes.
 - If Android Studio changes the open file, it is reloaded; if both changed, you are asked which to keep.
 - The first time a file is changed in a session, the original is copied to `.ftcblocks/backups` in your home folder.
+
+## Working together
+
+- Changes in different places of one file are put together. If two people change the same lines, one of them is asked what to keep.
+- Guests can change, add and delete the project's code. They cannot open a terminal, run Gradle or tests, use the AI or see other files.
+- Code that guests write runs on your computer when you run tests or Gradle, and the connection is not encrypted. Share only with people
+  you trust, on a Wi-Fi you trust. Sharing stops when you switch it off or close the app.
+- If the others cannot open the address, allow Python in the firewall question of Windows. Some school networks keep computers
+  apart; then use another Wi-Fi.
+- When somebody else's change arrives, the undo list of your blocks starts again.
 
 ## AI assistant
 
@@ -90,6 +105,11 @@ There are several ways to use an assistant:
 - **Gemini**, with your Google account and nothing to install. The **Gemini** tab opens Google AI Studio in your browser, where
   you sign in and create a key to paste once. (Android Studio's own sign-in is a private service of Google that other programs may not use.)
 - **The Claude chat tab**, for a Claude Console account.
+
+**An AI asks before it changes a file that is open.** Everybody who has the file open sees the change and chooses **Allow**, **Don't allow** or
+**Always allow** (until the app is closed); one "no" is enough. In a chat, your own **Accept** counts as your answer. Claude Code waits for the
+answer before it edits, except when it changes a file with a command of its own. Codex and Antigravity cannot be made to wait, so their change is held back from
+your window and taken out of the file again if you refuse. Closing or switching the file counts as leaving it.
 
 Google counts the free use of a key in requests per model, and sets the limits. To save requests, the open file goes along with
 your question, the chat starts with a Flash-Lite model, and at its limit it goes on with the next small model. The larger
@@ -122,6 +142,8 @@ which may use it to improve its products when the key is used for free. Nothing 
 | `ftcblocks/refactor.py` | Renaming variables, methods and classes |
 | `ftcblocks/skill/SKILL.md`, `ftcblocks/check.py`, `ftcblocks/check_blocks.py` | The skill that teaches agents to make blocks, and the check they run |
 | `ftcblocks/terminal.py` | The terminal that runs the user's own Claude Code, Codex or Antigravity, and installs the last two |
+| `ftcblocks/share.py` | Sharing over Wi-Fi: joining, what guests may do, putting two people's changes together |
+| `ftcblocks/asks.py`, `ftcblocks/ask_edit.py` | Asking before an AI changes an open file, and the hook that Claude Code runs |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |
 | `ftcblocks/project.py`, `server.py` | Files, and the local server behind the window |
 | `ftcblocks/web/` | The window: Blockly, CodeMirror, xterm.js and the themes (`themes/`), all bundled |

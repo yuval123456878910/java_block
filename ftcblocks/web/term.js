@@ -2,7 +2,7 @@
 // The Claude Code, Codex and Antigravity tabs: terminals that run the user's own programs in the project folder.
 
 /** which: the server's name for the program; tab: of the AI pane; about: what its first page says. */
-const makeTerminal = (which, tab, name, about) => ({
+const makeTerminal = (which, tab, name, about, open = () => Ai.open(tab)) => ({
   which, tab, name, installing: false, x: null, fit: null, running: false, next: 0, run: 0, typed: '', sending: false, size: '',
 
   build() {
@@ -81,14 +81,14 @@ const makeTerminal = (which, tab, name, about) => ({
     (this.button.hidden ? this.get.lastChild : this.button).focus();
   },
 
-  async start(install = false) {
+  async start(install = false, more = {}) {
     if (!install) needProject();
     await settle();
     this.show();
     this.fit.fit();
     this.x.reset();
     try {
-      const {skill} = await api('term_open', {which, install, rows: this.x.rows, cols: this.x.cols});
+      const {skill} = await api('term_open', {which, install, rows: this.x.rows, cols: this.x.cols, ...more});
       if (skill) status(`${name} can now make blocks for you: added ${skill} to the project.`);
     } catch (e) {
       this.reset();
@@ -107,7 +107,7 @@ const makeTerminal = (which, tab, name, about) => ({
     const got = await api('term_poll', {which});
     if (!got.running) return false;
     this.installing = got.installing;
-    await Ai.open(tab);
+    await open();
     this.show();
     this.running = true;
     this.fit.fit();
@@ -164,6 +164,6 @@ const Terms = [
     'Runs Google’s Antigravity (agy), which has Gemini, in this project. The first time, sign in with your Google account in the browser. Files it changes show up in the blocks.'),
 ];
 /** The terminal that an element of the page belongs to. */
-const terminalAt = (e) => Terms.find((t) => t.box?.contains(e));
+const terminalAt = (e) => [...Terms, ...Tools.all].find((t) => t.box?.contains(e));
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));

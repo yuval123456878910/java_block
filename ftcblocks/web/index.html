@@ -55,6 +55,16 @@
       <li role="menuitem"><button data-do="settings">Settings… <span>Ctrl+,</span></button></li>
     </ul>
   </li>
+  <li role="menuitem" tabindex="0" aria-haspopup="true" class="host">Run
+    <ul role="menu">
+      <li role="menuitem"><button data-do="build">Build</button></li>
+      <li role="menuitem"><button data-do="install">Install on robot</button></li>
+      <li role="menuitem"><button data-do="connect">Connect to the robot over Wi-Fi</button></li>
+      <li role="menuitem"><button data-do="clean">Clean</button></li>
+      <li role="menuitem"><button data-do="otherTask">Other Gradle task…</button></li>
+      <li role="menuitem"><button data-do="terminal">Terminal <span>Ctrl+`</span></button></li>
+    </ul>
+  </li>
   <li role="menuitem" tabindex="0" aria-haspopup="true">Help
     <ul role="menu">
       <li role="menuitem"><button data-do="help">How it works</button></li>
@@ -86,7 +96,7 @@
           <div class="window-body has-space"><p id="paused-text"></p><button id="paused-go">Show me</button></div></div></div>
       </div>
       <div id="split" role="separator" aria-label="Resize panes"></div>
-      <div id="java-pane"><h2 id="java-title">Java</h2><div id="java"></div></div>
+      <div id="java-pane"><h2><span id="java-title">Java</span> <span id="java-people"></span></h2><div id="java"></div></div>
       <div id="welcome"></div>
     </article>
 
@@ -96,14 +106,17 @@
   <div id="ai-split" role="separator" aria-label="Resize the AI pane" hidden></div>
   <aside class="pane" id="ai" aria-label="AI assistant" hidden></aside>
 </main>
+<section id="tools" aria-label="Terminal" hidden></section>
 
 <div class="status-bar">
   <p class="status-bar-field" id="st-msg" role="status">Ready</p>
   <p class="status-bar-field" id="st-file"></p>
   <p class="status-bar-field" id="st-java"></p>
   <p class="status-bar-field bad" id="st-rules" hidden title="Click to go to the first one"></p>
+  <p class="status-bar-field" id="st-people" hidden></p>
   <p class="status-bar-field" id="st-save"></p>
 </div>
+<div id="ask" role="alertdialog" aria-label="An AI wants to change your file" hidden></div>
 <div id="dialogs"></div>
 
 <script src="vendor/blockly/blockly_compressed.js"></script>
@@ -115,6 +128,7 @@
 <script src="vendor/codemirror/active-line.js"></script>
 <script src="vendor/xterm/xterm.js"></script>
 <script src="vendor/xterm/addon-fit.js"></script>
+<script src="share.js"></script>
 <script src="ui.js"></script>
 <script src="blocks.js"></script>
 <script src="hardware.js"></script>
@@ -124,6 +138,7 @@
 <script src="tests.js"></script>
 <script src="insert.js"></script>
 <script src="term.js"></script>
+<script src="tools.js"></script>
 <script src="ai.js"></script>
 <script src="menu.js"></script>
 <script src="settings.js"></script>

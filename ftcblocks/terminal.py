@@ -6,7 +6,9 @@ typed and the text that comes back.
 
 import atexit
 import base64
+import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -15,6 +17,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import testing
 from .project import ProjectError, write_atomic
 
 SKILL = Path(__file__).parent / "skill/SKILL.md"
@@ -50,7 +53,7 @@ def installer(which):
 def windows_command(program, *args):
     """(program, rest of the command line). Installed with npm, claude is a script that cmd has to run."""
     if program.lower().endswith((".cmd", ".bat")):
-        return os.environ.get("COMSPEC", r"C:\Windows\System32\cmd.exe"), f' /d /s /c ""{program}""'
+        return os.environ.get("COMSPEC", r"C:\Windows\System32\cmd.exe"), f' /d /s /c ""{program}"{" " + subprocess.list2cmdline(args) if args else ""}"'
     return program, " " + subprocess.list2cmdline(args) if args else None
 
 
@@ -131,11 +134,11 @@ class UnixPty:
 
 
 class Terminal:
-    def __init__(self, command, folder, rows, cols, installing=False):
+    def __init__(self, command, folder, rows, cols, installing=False, more=()):
         self.installing = installing
         env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
         env.update(TERM="xterm-256color", COLORTERM="truecolor", FTCBLOCKS_PYTHON=sys.executable,   # the skill checks blocks with these
-                   FTCBLOCKS_CHECK=str(Path(__file__).parent / "check_blocks.py"))
+                   FTCBLOCKS_CHECK=str(Path(__file__).parent / "check_blocks.py"), **dict(more))
         try:
             self.pty = (WindowsPty if os.name == "nt" else UnixPty)(command, folder, env, *self._size(rows, cols))
         except ImportError:
@@ -192,11 +195,90 @@ class Terminal:
                 pass
 
 
-def start(which, folder, rows, cols):
+def ask_first(folder):
+    """Settings for Claude Code that make it ask FTC Blocks before each edit. Returns the arguments for it."""
+    command = " ".join(f'"{Path(p).as_posix()}"' for p in (sys.executable, Path(__file__).parent / "ask_edit.py"))   # works in bash and in cmd
+    f = folder / "claude-hooks.json"
+    try:
+        write_atomic(f, json.dumps(dict(hooks=dict(PreToolUse=[dict(matcher="Edit|MultiEdit|Write", hooks=[dict(type="command", command=command, timeout=630)])]))).encode())
+    except OSError:
+        return []
+    return ["--settings", str(f)]
+
+
+def start(which, folder, rows, cols, args=(), more=()):
     program = find(which)
     if not program:
         raise ProjectError("{name} was not found on this computer. Install it from {site}, then try again.".format(**PROGRAMS[which]))
+    return Terminal([program, *args], folder, rows, cols, more=more)
+
+
+def shell(folder, rows, cols):
+    """An ordinary terminal."""
+    if os.name == "nt":
+        program = shutil.which("powershell") or os.environ.get("COMSPEC", r"C:\Windows\System32\cmd.exe")
+    else:
+        program = next((s for s in (os.environ.get("SHELL"), "/bin/bash", "/bin/sh") if s and os.access(s, os.X_OK)), "/bin/sh")
     return Terminal([program], folder, rows, cols)
+
+
+# ---- Gradle, which turns the project into the app on the robot
+
+ROBOT = "192.168.43.1:5555"   # a Control Hub, on its own Wi-Fi
+GRADLE = dict(build="assembleDebug", install="installDebug", clean="clean")
+
+
+def gradle_folder(root):
+    """Where the project keeps its Gradle, or None."""
+    return next((p for p in (root, root.parent) if (p / ("gradlew.bat" if os.name == "nt" else "gradlew")).is_file()), None)
+
+
+def android_sdk(folder):
+    """The Android SDK: as Android Studio noted it in the project, or in its usual place."""
+    try:
+        noted = re.search(r"^\s*sdk\.dir\s*=\s*(.+?)\s*$", (folder / "local.properties").read_text("utf-8", "replace"), re.M)
+    except OSError:
+        noted = None
+    places = [re.sub(r"\\(.)", r"\1", noted[1])] if noted else []
+    places += [os.environ[k] for k in ("ANDROID_HOME", "ANDROID_SDK_ROOT") if os.environ.get(k)]
+    if os.environ.get("LOCALAPPDATA"):
+        places.append(str(Path(os.environ["LOCALAPPDATA"]) / "Android/Sdk"))
+    places += [str(Path.home() / x) for x in ("Library/Android/sdk", "Android/Sdk")]
+    return next((Path(p) for p in places if Path(p).is_dir()), None)
+
+
+def adb(folder):
+    sdk = android_sdk(folder)
+    own = sdk / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb") if sdk else None
+    return str(own) if own and own.is_file() else shutil.which("adb")
+
+
+def gradle(project, task, rows, cols):
+    """task: build, install, clean, connect (to the robot, over Wi-Fi), or the words the user typed after gradlew."""
+    folder = gradle_folder(project.root)
+    if not folder:
+        raise ProjectError("This project has no Gradle (gradlew). Open the whole FtcRobotController folder.")
+    if task == "connect":
+        program = adb(folder)
+        if not program:
+            raise ProjectError("adb was not found. It comes with Android Studio (Settings > Android SDK > Platform-Tools).")
+        return Terminal([program, "connect", ROBOT], folder, rows, cols)
+    module = project.module or project.root
+    if task in GRADLE:
+        inner = module.relative_to(folder).parts
+        words = [":" + ":".join((*inner, GRADLE[task])) if inner and task != "clean" else GRADLE[task]]
+    else:
+        words = task.split()
+        if not words or not all(re.fullmatch(r"[\w:.,/=-]+", w) for w in words):
+            raise ProjectError("Write the names of Gradle tasks, for example: tasks --all")
+    more, java, sdk = {}, testing.find_java(), android_sdk(folder)
+    if java and not os.environ.get("JAVA_HOME"):
+        more["JAVA_HOME"] = str(java.parent)
+    if sdk and not os.environ.get("ANDROID_HOME"):
+        more["ANDROID_HOME"] = str(sdk)
+    # Through sh, because the file is often not marked as a program after it was copied or unzipped.
+    command = [str(folder / "gradlew.bat")] if os.name == "nt" else ["/bin/sh", str(folder / "gradlew")]
+    return Terminal([*command, *words], folder, rows, cols, more=more)
 
 
 def add_skill(which, root):

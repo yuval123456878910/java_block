@@ -1,0 +1,74 @@
+'use strict';
+// The panel at the bottom: an ordinary terminal, and Gradle, which builds the app and puts it on the robot.
+
+const Shell = makeTerminal('shell', 'shell', 'Terminal', 'An ordinary terminal in the folder of your project.', () => Tools.open('shell'));
+const Gradle = makeTerminal('gradle', 'gradle', 'Gradle', 'Builds your code, as the hammer and the green arrow in Android Studio do. The first time takes minutes and needs the internet.', () => Tools.open('gradle'));
+
+const Tools = {
+  tab: 'shell',
+  all: [Shell, Gradle],
+
+  build() {
+    const tab = (t) => el('button', {role: 'tab', id: 'tools-tab-' + t.tab, 'aria-controls': 'tools-' + t.tab, onclick: () => guard(() => this.open(t.tab))}, t.name);
+    const button = (text, fn, title) => el('button', {title, onclick: () => guard(fn)}, text);
+    const shell = Shell.build(), gradle = Gradle.build();
+    Gradle.button.remove();
+    this.missing = el('p', {className: 'bad', hidden: true}, 'This project has no Gradle (the file gradlew). Open the whole FtcRobotController folder.');
+    Gradle.intro.append(this.missing);
+    this.bar = el('div', {className: 'tools-bar'}, button('Build', () => this.gradle('build'), 'Checks that the code compiles'), button('Install on robot', () => this.gradle('install'), 'Builds the code and puts it on the robot'),
+      button('Connect over Wi-Fi', () => this.gradle('connect'), 'This computer has to be on the Wi-Fi of the Control Hub'), button('Clean', () => this.gradle('clean')), button('Other task…', () => this.other()));
+    this.stop = button('Stop', () => api('term_stop', {which: this.tab}), 'Ends what is running');
+    $('#tools').replaceChildren(el('div', {id: 'tools-split', className: 'edge', role: 'separator', 'aria-label': 'Resize the terminal'}),
+      el('div', {className: 'pane-tools', role: 'tablist'}, this.all.map(tab), el('span', {className: 'gap'}), this.stop, el('button', {'aria-label': 'Close the terminal pane', title: 'Close', onclick: () => this.close()}, '✕')),
+      el('div', {id: 'tools-shell', className: 'ai-term', role: 'tabpanel', 'aria-labelledby': 'tools-tab-shell'}, shell),
+      el('div', {id: 'tools-gradle', className: 'ai-term', role: 'tabpanel', 'aria-labelledby': 'tools-tab-gradle', hidden: true}, this.bar, gradle));
+    Sizes.edge($('#tools-split'), 'tools', (x, box, y) => box.bottom - y);
+  },
+
+  show(tab) {
+    if (!$('#tools').childElementCount) this.build();
+    $('#tools').hidden = false;
+    this.tab = tab;
+    for (const t of this.all) {
+      $('#tools-' + t.tab).hidden = t.tab !== tab;
+      $('#tools-tab-' + t.tab).setAttribute('aria-selected', String(t.tab === tab));
+    }
+    this.resized();
+  },
+
+  /** Shows a tab. The terminal starts by itself. */
+  async open(tab) {
+    needProject();
+    this.show(tab);
+    if (tab === 'shell') return Shell.running ? Shell.focus() : Shell.start();
+    const {found} = await api('term_info', {which: 'gradle'});
+    this.missing.hidden = found;
+    for (const b of this.bar.children) b.disabled = !found;
+    if (Gradle.running) Gradle.focus();
+  },
+
+  close() {   // what runs goes on
+    $('#tools').hidden = true;
+    this.resized();
+  },
+
+  resized() {
+    Blockly.svgResize(ws);
+    cm.refresh();
+  },
+
+  async gradle(task) {
+    await this.open('gradle');
+    if (!this.missing.hidden) return;
+    if (Gradle.running) throw new Error('Gradle is still busy. Wait for it, or press Stop.');
+    await Gradle.start(false, {task});
+    status({build: 'Building…', install: 'Building and installing…', connect: 'Connecting to the robot…'}[task] || 'Gradle is running…');
+  },
+
+  async other() {
+    const task = await askText('Gradle', 'Task to run, as you would write it after gradlew:', this.last || 'tasks');
+    if (!task) return;
+    this.last = task;
+    await this.gradle(task);
+  },
+};

@@ -11,7 +11,7 @@ html {
   --config: #f0f5fb; --welcome: linear-gradient(#fff, #eaf3fc); --card: linear-gradient(#fff, #f3f7fc); --bubble: linear-gradient(#f3f8fe, #dcebfc);
   --code: #fafcfe; --plus: #e2f6e4; --minus: #fde6e6; --shade: #0a1e3a33; --veil: #eef4fbb0;
   /* sizes, changed in View > Settings (settings.js) */
-  --size-letters: 100; --size-side: 236; --size-menu: 152; --size-java: 38; --size-text: 12.5; --size-config: 34; --size-ai: 480;
+  --size-letters: 100; --size-side: 236; --size-menu: 152; --size-java: 38; --size-text: 12.5; --size-config: 34; --size-ai: 480; --size-tools: 250;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -290,3 +290,36 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .insert .row { align-items: center; gap: 8px; }
 .insert .row select { flex: 1; min-width: 0; }
 .insert p { margin: 4px 0 6px; }
+
+/* the terminal and Gradle, at the bottom */
+#tools { flex: none; height: calc(var(--size-tools) * 1px); max-height: 60vh; margin: 0 6px 6px; display: flex; flex-direction: column; position: relative; min-width: 0; border: 1px solid var(--line-soft); background: var(--panel); }
+#tools[hidden] { display: none; }
+#tools .pane-tools { display: flex; align-items: center; }
+#tools .pane-tools button { flex: none; min-width: 0; }
+#tools .gap { flex: 1; }
+#tools [role=tab][aria-selected=true] { font-weight: 600; border-color: var(--pick-line); background: var(--pressed); color: var(--pick-text); }
+#tools .term-intro { padding: 4px 10px; }
+#tools .term-intro p { margin: 4px 0; }
+.tools-bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px; }
+.tools-bar button { min-width: 0; }
+#tools-split { position: absolute; top: -7px; left: 0; right: 0; width: auto; height: 8px; margin: 0; cursor: row-resize; }
+
+/* several people */
+#java-people { font-weight: 400; color: var(--ok); margin-left: 8px; }
+.share-now { border: 1px solid var(--line-soft); padding: 4px 10px; margin: 6px 0; user-select: text; }
+.share-now b { font-size: 1.25em; user-select: text; }
+.share-code { letter-spacing: .15em; }
+#share-form .row { align-items: center; gap: 8px; margin: 6px 0; }
+#join-code { text-transform: uppercase; letter-spacing: .2em; }
+html[data-guest] :is(.host, [data-do=open], [data-do=findConfigs], [data-do=assistant], [data-do=claudeCode], [data-do=codex], [data-do=agy], [data-do=gemini]) { display: none; }
+
+/* an AI asks to change a file */
+#ask { position: fixed; right: 18px; bottom: 44px; width: min(480px, calc(100vw - 36px)); z-index: 60; }
+#ask .window { max-width: none; width: auto; margin: 0; }
+#ask p { margin: 0 0 6px; }
+#ask pre { max-height: 200px; overflow: auto; margin: 0 0 8px; border: 1px solid var(--line-soft); background: var(--paper); font: 11.5px/1.45 Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; }
+#ask pre div { white-space: pre; width: max-content; min-width: 100%; padding: 0 6px; }
+#ask .plus { background: var(--plus); }
+#ask .minus { background: var(--minus); }
+#ask .at { color: var(--dim); }
+#ask .row { gap: 6px; }

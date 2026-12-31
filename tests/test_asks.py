@@ -1,0 +1,157 @@
+"""An AI wants to change a file that somebody has open."""
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import types
+
+import pytest
+from test_project import TELEOP, demo   # noqa: F401
+from test_share import ask, shared   # noqa: F401
+
+from ftcblocks import asks, terminal
+
+SCRIPT = str(__import__("pathlib").Path(terminal.__file__).parent / "ask_edit.py")
+
+
+class Hook:
+    """What Claude Code does before an edit."""
+
+    def __init__(self, app, path, old, new, tool="Edit"):
+        given = dict(file_path=str(path), old_string=old, new_string=new) if tool == "Edit" else dict(file_path=str(path), content=new)
+        env = dict(os.environ, FTCBLOCKS_ASK=f"http://127.0.0.1:{app.main}/api/hook", FTCBLOCKS_ASK_KEY=app.hook)
+        self.p = subprocess.Popen([sys.executable, SCRIPT], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+        self.p.stdin.write(json.dumps(dict(tool_name=tool, tool_input=given)))
+        self.p.stdin.close()
+
+    def result(self):
+        self.p.wait(10)
+        out = self.p.stdout.read()
+        return json.loads(out)["hookSpecificOutput"] if out else None
+
+
+@pytest.fixture
+def both(shared):   # noqa: F811
+    shared.h = lambda call, **a: ask(shared.main, call, a, shared.token)[1]
+    shared.g = lambda call, **a: ask(shared.port, call, a, shared.guest)[1]
+    return shared
+
+
+def question(call, path=TELEOP):
+    end = time.monotonic() + 6
+    while time.monotonic() < end:
+        got = call("people", path=path)["asks"]
+        if got:
+            return got[0]
+        time.sleep(.05)
+    raise AssertionError("no question")
+
+
+def test_claude_code_waits_for_everybody_in_the_file(both, demo):   # noqa: F811
+    f = demo / TELEOP
+    both.h("read", path=TELEOP), both.g("read", path=TELEOP)
+    both.h("people", path=TELEOP), both.g("people", path=TELEOP)
+    hook = Hook(both, f, "waitForStart();", "waitForStart(); // ai")
+    q = question(both.h)
+    assert q["who"] == "Claude Code" and not q["held"] and any(x.startswith("+") and "// ai" in x for x in q["diff"])
+    both.h("answer_ask", id=q["id"], accept=True)
+    time.sleep(.7)
+    assert hook.p.poll() is None and not both.h("people", path=TELEOP)["asks"]           # the guest has not answered yet
+    both.g("answer_ask", id=question(both.g)["id"], accept=True)
+    assert hook.result()["permissionDecision"] == "allow"
+    f.write_text(f.read_text().replace("waitForStart();", "waitForStart(); // ai"))       # the edit itself: no second question
+    assert not both.h("people", path=TELEOP)["asks"] and not both.h("stamp", path=TELEOP)["held"]
+
+
+def test_one_no_is_no(both, demo):   # noqa: F811
+    both.h("people", path=TELEOP), both.g("people", path=TELEOP)
+    hook = Hook(both, demo / TELEOP, None, "class X {}", "Write")
+    both.g("answer_ask", id=question(both.g)["id"], accept=False)
+    got = hook.result()
+    assert got["permissionDecision"] == "deny" and "Noa" in got["permissionDecisionReason"]
+
+
+def test_nobody_in_the_file_or_always(both, demo, tmp_path):   # noqa: F811
+    both.h("people", path=None), both.g("people", path=None)
+    assert Hook(both, demo / TELEOP, "waitForStart();", "x();").result() is None          # Claude Code asks its own question
+    both.g("people", path=TELEOP)
+    hook = Hook(both, demo / TELEOP, "waitForStart();", "x();")
+    both.g("answer_ask", id=question(both.g)["id"], accept=True, always=True)
+    assert hook.result() is None                                                          # only a guest said yes: the host is still asked, by Claude Code
+    assert Hook(both, demo / TELEOP, "waitForStart();", "x();").result() is None
+    assert Hook(both, tmp_path / "other.java", "a", "b").result() is None
+    hook = Hook(both, demo / TELEOP, "waitForStart();", "x();")
+    assert hook.result() is None
+
+
+def test_leaving_the_file_is_an_answer(both, demo):   # noqa: F811
+    both.g("people", path=TELEOP)
+    hook = Hook(both, demo / TELEOP, "waitForStart();", "x();")
+    question(both.g)
+    both.g("people", path=None)
+    assert hook.result() is None
+
+
+def test_the_key_of_the_hook_opens_nothing_else(both):
+    assert ask(both.main, "refresh", token=both.hook)[0] == 403 and ask(both.main, "hook", token=both.token)[0] == 403
+    assert ask(both.port, "hook", token=both.guest)[0] == 400
+
+
+def write(demo, old, new):   # noqa: F811
+    f = demo / TELEOP
+    text = f.read_text()
+    assert old in text
+    f.write_text(text.replace(old, new, 1))
+
+
+def test_codex_writes_first_and_is_asked_after(both, demo):   # noqa: F811
+    both.terms["codex"] = types.SimpleNamespace(running=True, installing=False, close=lambda: None)
+    before = both.h("read", path=TELEOP)
+    both.g("read", path=TELEOP)
+    both.h("people", path=TELEOP)
+    write(demo, "waitForStart();", "waitForStart(); // one")
+    q = question(both.h)
+    assert q["who"] == "Codex" and q["held"] and both.h("stamp", path=TELEOP)["held"]
+    write(demo, "telemetry.update();", "telemetry.update(); // two")
+    # meanwhile the person types on, and that is kept
+    text = "// mine\n" + before["text"]
+    saved = both.h("write", path=TELEOP, text=text, stamp=before["stamp"])
+    assert not saved["conflict"] and "// two" in saved["text"]
+    q = question(both.h)
+    assert any("// two" in x for x in q["diff"])
+    both.h("answer_ask", id=q["id"], accept=False)
+    assert (demo / TELEOP).read_text() == text and not both.h("stamp", path=TELEOP)["held"] and not both.h("people", path=TELEOP)["asks"]
+    write(demo, "waitForStart();", "waitForStart(); // three")
+    both.h("answer_ask", id=question(both.h)["id"], accept=True)
+    assert "// three" in (demo / TELEOP).read_text() and not both.h("stamp", path=TELEOP)["held"]
+
+
+def test_android_studio_is_not_an_ai(both, demo):   # noqa: F811
+    both.h("read", path=TELEOP), both.h("people", path=TELEOP)
+    write(demo, "waitForStart();", "waitForStart(); // studio")
+    assert not both.h("people", path=TELEOP)["asks"] and not both.h("stamp", path=TELEOP)["held"]
+
+
+def test_a_chat_asks_the_guests(both):
+    waiting, got = [], []
+    both.h("people", path=TELEOP), both.g("people", path=TELEOP)
+    run = lambda: threading.Thread(target=lambda: got.append(both._ask_others(TELEOP, "a\n", "b\n", lambda: False, waiting.append)))
+    t = run()
+    t.start()
+    q = question(both.g)
+    assert not both.h("people", path=TELEOP)["asks"] and waiting == ["Noa"]
+    both.g("answer_ask", id=q["id"], accept=False)
+    t.join(5)
+    assert got == ["Noa"]
+    both.g("people", path=None)
+    assert both._ask_others(TELEOP, "a\n", "b\n", lambda: False, waiting.append) is None
+
+
+def test_edits():
+    assert asks.edited("a b a", "Edit", dict(old_string="a", new_string="c")) == "c b a"
+    assert asks.edited("a b a", "Edit", dict(old_string="a", new_string="c", replace_all=True)) == "c b c"
+    assert asks.edited("a b", "MultiEdit", dict(edits=[dict(old_string="a", new_string="c"), dict(old_string="c b", new_string="d")])) == "d"
+    assert asks.edited("a", "Edit", dict(old_string="x", new_string="c")) is None and asks.edited("a", "Write", dict(content="z")) == "z"

@@ -187,6 +187,7 @@ class Project:
                 break
         self.root = root
         self.backed_up = set()
+        self.known = {}     # file -> stamp of the version that this app wrote or has seen; another one came from another program
         self.scanned = {}   # what hardware() found in each file
         self.module = next((m for m in (root / "TeamCode", root) if (m / "src/main/java").is_dir()), None)
         self.xml_dir = (self.module or root) / "src/main/res/xml"
@@ -286,6 +287,7 @@ class Project:
             if old is not None and (p not in self.backed_up or expected == "force"):
                 self._backup(p, old)
             write_atomic(p, data)
+        self.known[rel] = stamp(data)
         return stamp(data)
 
     def _backup(self, p, data):
@@ -380,6 +382,10 @@ class Project:
         if p not in {*self.java_files(), *self.configs()}:
             raise ProjectError("Only the Java files and robot configurations of this project can be changed here.")
         return p
+
+    def for_guest(self, rel):
+        """Guests only get at the files in the list. Others, for example below buildSrc, would run on this computer."""
+        return self.rel(self._listed(rel))
 
     def _sibling(self, p, new):
         config_ = p.suffix.lower() == ".xml"

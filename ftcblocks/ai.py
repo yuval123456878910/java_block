@@ -156,6 +156,7 @@ class Assistant:
         self.answers = {}
         self.changes = {}         # change id -> what is needed to undo it
         self.cost = 0.0
+        self.ask_others = None    # asks other people who have the file open; gives the name of who refused, or None
 
     def emit(self, kind, **data):
         with self.news:
@@ -407,6 +408,10 @@ class Assistant:
             if not self.answers.pop(cid, False):
                 self.emit("declined", change=cid)
                 raise AiError("The user stopped the work." if self.stopping else "The user declined this change. Nothing was changed.")
+        refused = self.ask_others and self.ask_others(path, old, new, lambda: self.stopping, lambda names: self.emit("asking", change=cid, text=f"Waiting for {names}…"))
+        if refused:
+            self.emit("refused", change=cid, text=f"Not allowed by {refused}")
+            raise AiError("The user stopped the work." if self.stopping else f"{refused}, who has this file open, did not allow this change. Nothing was changed.")
         try:
             with self.lock:   # look again: the file may have been edited while the user was deciding
                 old, new, st = change()

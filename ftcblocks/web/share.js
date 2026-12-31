@@ -1,0 +1,130 @@
+'use strict';
+// Several people in one project over Wi-Fi (experimental). The host turns it on; guests open the address in a browser.
+
+const GUEST = 'guest' in document.documentElement.dataset;
+
+/** What a guest chooses stays in the browser of the guest. */
+const guestSettings = {
+  read: () => { try { return JSON.parse(localStorage.getItem('ftcblocks') || '{}'); } catch { return {}; } },
+  save(some) {
+    const now = {...this.read(), ...some};
+    localStorage.setItem('ftcblocks', JSON.stringify(now));
+    document.cookie = `ftclook=${now.theme || 'seven'}.${now.dark ? 1 : 0}; path=/; max-age=31536000; SameSite=Strict`;
+    return {};
+  },
+};
+
+const Share = {
+  on: false, now: null, name: '', version: null, lost: false,
+
+  /** Asks a guest for a name and the code. */
+  async join() {
+    const old = guestSettings.read();
+    const name = el('input', {type: 'text', id: 'join-name', maxLength: 20, value: old.name || '', autocomplete: 'off'});
+    const code = el('input', {type: 'text', id: 'join-code', maxLength: 6, spellcheck: false, autocomplete: 'off', className: 'code'});
+    const error = el('p', {className: 'bad', hidden: true, role: 'alert'});
+    for (;;) {
+      const token = await dialog('Join a project', el('div', {}, el('p', {}, 'Somebody shares their robot code with you. The code is on their screen.'),
+        el('div', {className: 'form'}, el('label', {htmlFor: 'join-name'}, 'Your name'), name, el('label', {htmlFor: 'join-code'}, 'Code'), code), error), [['Join', async () => {
+        const res = await fetch('/api/join', {method: 'POST', body: JSON.stringify({name: name.value, code: code.value})}).catch(() => null);
+        const got = res ? await res.json().catch(() => ({error: 'Sharing was turned off.'})) : {error: 'The other computer does not answer.'};
+        if (got.token) return got.token;
+        error.hidden = false;
+        error.textContent = got.error;
+      }]], 420);
+      if (!token) continue;
+      guestSettings.save({name: name.value});
+      setToken(token);
+      return;
+    }
+  },
+
+  /** Tells the others which file is open here, and hears who else is there. */
+  async tick() {
+    if (!GUEST && !this.on && !Terms.some((t) => t.running) && $('#ask').hidden) return;
+    let got;
+    try {
+      got = await api('people', {path: $('#view-config').hidden ? S_.path : Cfg.path});
+    } catch (e) {
+      if (!GUEST) return;
+      this.lost = true;
+      this.draw([]);
+      status(e.message, true);
+      return;
+    }
+    if (this.lost) { this.lost = false; status('Connected again'); }
+    this.draw(got.people);
+    this.ask(got.asks);
+    if (GUEST && this.version && got.version !== this.version) {   // the host opened another project
+      await settle().catch(() => {});
+      S_.saved = cm.getValue();
+      return location.reload();
+    }
+    this.version = got.version;
+    if (++this.count % 4 === 0) await lookForFiles().catch(() => {});
+  },
+  count: 0,
+
+  /** An AI wants to change the file that is open here. It does not take the keyboard, so that nobody says yes while typing. */
+  ask(asks) {
+    const box = $('#ask'), q = asks[0], key = q ? q.id + q.diff.length : '';
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.hidden = !q;
+    if (!q) return box.replaceChildren();
+    const answer = (accept, always) => guard(async () => {
+      box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      try { await api('answer_ask', {id: q.id, accept, always}); } finally { box.dataset.key = ''; box.hidden = true; }
+      await lookAtDisk(q.who);
+    });
+    box.replaceChildren(el('div', {className: 'window active'}, el('div', {className: 'title-bar'}, el('div', {className: 'title-bar-text'}, `${q.who} wants to change ${q.path.split('/').pop()}`)),
+      el('div', {className: 'window-body has-space'},
+        el('p', {}, q.held ? 'You have this file open. You get this change only if you allow it; otherwise it is taken back.' : 'You have this file open. It is changed only if you allow it.'),
+        el('pre', {className: 'has-scrollbar', tabIndex: 0}, q.diff.map((l) => el('div', {className: {'+': 'plus', '-': 'minus', '@': 'at'}[l[0]] || ''}, l[0] === '@' ? '⋯' : l || ' '))),
+        el('div', {className: 'row'}, el('button', {onclick: () => answer(true, false)}, 'Allow'), el('button', {onclick: () => answer(false, false)}, 'Don’t allow'),
+          el('button', {title: `Until the app is closed, ${q.who} may change any file you have open`, onclick: () => answer(true, true)}, 'Always allow')))));
+  },
+
+  draw(people) {
+    const others = people.filter((p) => !p.me), file = (p) => (p.path ? p.path.split('/').pop() : 'no file open');
+    const box = $('#st-people');
+    box.hidden = !GUEST && !this.on;
+    box.classList.toggle('bad', this.lost);
+    box.textContent = this.lost ? 'Connection lost' : others.length ? 'Here: ' + others.map((p) => `${p.name} (${file(p)})`).join(', ') : GUEST ? 'Nobody else is here' : 'Shared: nobody has joined yet';
+    const here = others.filter((p) => p.path && p.path === S_.path).map((p) => p.name);
+    $('#java-people').textContent = here.length ? here.join(', ') + (here.length > 1 ? ' are' : ' is') + ' in this file too' : '';
+  },
+
+  /** The part of the settings window. */
+  form() {
+    const out = el('div', {id: 'share-form'}), error = el('p', {className: 'bad', hidden: true});
+    const draw = (sharing) => {
+      this.now = sharing;
+      this.on = !!sharing;
+      const box = el('input', {type: 'checkbox', id: 'set-share', checked: this.on, onchange: async () => {
+        error.hidden = true;
+        try {
+          draw((await api('share', {on: box.checked, name: name.value})).sharing);
+        } catch (e) {
+          box.checked = false;
+          error.hidden = false;
+          error.textContent = e.message;
+        }
+        if (!this.on) this.draw([]); else this.tick();
+        $('#set-share').focus();   // so that Escape still closes the window
+      }});
+      const name = el('input', {type: 'text', id: 'share-name', maxLength: 20, value: sharing?.name || this.name || '', placeholder: 'Host', disabled: this.on, oninput: () => { this.name = name.value; }});
+      out.replaceChildren(el('div', {}, box, el('label', {htmlFor: 'set-share'}, 'Share this project over Wi-Fi')),
+        sharing ? el('div', {className: 'share-now'}, el('p', {}, 'On the other computer, on the same Wi-Fi, open this address in a browser:'),
+          ...(sharing.urls.length ? sharing.urls.map((u) => el('p', {}, el('b', {className: 'share-url'}, u))) : [el('p', {className: 'bad'}, 'This computer is not on a network.')]),
+          el('p', {}, 'Code: ', el('b', {className: 'share-code'}, sharing.code)))
+          : el('div', {className: 'row'}, el('label', {htmlFor: 'share-name'}, 'Your name'), name),
+        el('p', {className: 'hint'}, 'Several people can then edit the same code at the same time, also in one file. Guests can change, add and delete the code of this project. '
+          + 'They cannot open a terminal, run Gradle or tests, use the AI, or see your other files. '
+          + 'When you run tests or Gradle, code that they wrote runs on your computer, and the connection is not encrypted, so share only with people you trust, on a Wi-Fi you trust. '
+          + 'It stops when you switch it off or close the app.'), error);
+    };
+    draw(this.now);
+    return out;
+  },
+};

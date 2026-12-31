@@ -22,6 +22,7 @@ const SIZES = {
   text: ['Letters of the Java', 8, 32, .5, 12.5, 'px'],
   config: ['XML of the configuration', 15, 70, 1, 34, '%'],
   ai: ['AI pane', 280, 1000, 5, 480, 'px'],
+  tools: ['Terminal pane', 120, 700, 5, 250, 'px'],
 };
 
 const Sizes = {
@@ -31,7 +32,7 @@ const Sizes = {
   changed: new Set(),   // the sizes that fit() still has to look at
 
   /** The elements that use a size. On the root, each step of a drag would restyle the whole page, with every block. */
-  users: (k) => document.querySelectorAll({side: '#side', menu: '.blocklyToolbox, #menu-split', java: '#java-pane', text: '#java', config: '#cfg-side', ai: '#ai'}[k] || ':root'),
+  users: (k) => document.querySelectorAll({side: '#side', menu: '.blocklyToolbox, #menu-split', java: '#java-pane', text: '#java', config: '#cfg-side', ai: '#ai', tools: '#tools'}[k] || ':root'),
 
   /** Changes sizes on the screen; keep: also remembers them. */
   set(some, keep = true) {
@@ -82,7 +83,7 @@ const Sizes = {
       bar.setPointerCapture(e.pointerId);
       bar.classList.add('dragging');
       const box = bar.parentElement.getBoundingClientRect();
-      bar.onpointermove = (m) => this.set({[name]: Math.round(at(m.clientX, box))}, false);
+      bar.onpointermove = (m) => this.set({[name]: Math.round(at(m.clientX, box, m.clientY))}, false);
       bar.onpointerup = bar.onpointercancel = () => {
         bar.onpointermove = bar.onpointerup = bar.onpointercancel = null;
         bar.classList.remove('dragging');
@@ -208,9 +209,10 @@ async function settingsDialog() {
       + '“allow if” and “only continue if” return only if a condition matches. '
       + 'You can also give your own blocks rules in the My blocks window: where a block may go, whether it may be used only once, and which values it accepts. '
       + 'A block that breaks a rule does not snap in, and Java that breaks one gets a warning. The Java itself is never changed.'),
-    el('button', {type: 'button', id: 'set-myblocks', onclick: () => guard(() => run('custom'))}, 'Open My blocks…'));
-  const pick = (i) => { [look, blocks, experimental].forEach((p, k) => { p.hidden = k !== i; tabs.children[k].setAttribute('aria-selected', String(k === i)); }); };
-  const tabs = el('div', {className: 'pane-tools', role: 'tablist'}, ['Themes and sizes', 'Blocks', 'Experimental'].map((t, i) =>
+    el('button', {type: 'button', id: 'set-myblocks', onclick: () => guard(() => run('custom'))}, 'Open My blocks…'),
+    el('h2', {style: 'margin-top:14px'}, 'Working together'), Share.form());
+  const pick = (i) => { [look, blocks, experimental].forEach((p, k) => { p.hidden = k !== i; tabs.children[k]?.setAttribute('aria-selected', String(k === i)); }); };
+  const tabs = el('div', {className: 'pane-tools', role: 'tablist'}, GUEST ? ['Themes and sizes'] : ['Themes and sizes', 'Blocks', 'Experimental'].map((t, i) =>
     el('button', {type: 'button', role: 'tab', 'aria-selected': String(!i), onclick: () => pick(i)}, t)));
   const look = el('div', {role: 'tabpanel'}, el('h2', {}, 'Theme'), looks,
     el('div', {}, dark, el('label', {htmlFor: 'set-dark'}, theme().dark ? 'Dark mode (this theme is always dark)' : 'Dark mode')),

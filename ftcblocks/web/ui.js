@@ -14,16 +14,26 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
-const TOKEN = location.hash.slice(1) || sessionStorage.getItem('token') || '';
+let TOKEN = location.hash.slice(1) || sessionStorage.getItem('token') || '';
 sessionStorage.setItem('token', TOKEN);   // keeps working after a page reload
 history.replaceState(null, '', location.pathname);
 
+function setToken(token) {
+  TOKEN = token;
+  sessionStorage.setItem('token', token);
+}
+
 async function api(name, args = {}) {
+  if (GUEST && name === 'settings') return guestSettings.save(args);
   let res;
   try {
     res = await fetch('/api/' + name, {method: 'POST', headers: {'X-Token': TOKEN}, body: JSON.stringify(args)});
   } catch {
-    throw new Error('FTC Blocks is no longer running. Start it again.');
+    throw new Error(GUEST ? 'The other computer does not answer. Your last change is not saved.' : 'FTC Blocks is no longer running. Start it again.');
+  }
+  if (res.status === 403 && GUEST) {
+    sessionStorage.removeItem('token');
+    throw new Error('Sharing was turned off. When it is on again, reload this page to join.');
   }
   if (res.status === 403) throw new Error('This page has expired. Start FTC Blocks again.');
   const data = await res.json();

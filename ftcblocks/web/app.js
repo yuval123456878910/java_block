@@ -13,6 +13,7 @@ const S_ = {
   tab: 'ftc',
   busy: Promise.resolve(),
   ticks: 0,
+  work: 0,           // conversions that are under way
 };
 let ws, cm;
 
@@ -127,6 +128,7 @@ const fromBlocks = later(async () => {
   if (!root) return;
   if (addImports && !ws.isDragging() && Hw.declare()) return;   // fires a change, which brings us back here
   const state = blockState(false);
+  S_.work++;
   try {
     const got = await api('generate', {block: state});
     if (seq !== S_.seq) return;
@@ -140,6 +142,8 @@ const fromBlocks = later(async () => {
     save();
   } catch (e) {
     status(e.message, true);
+  } finally {
+    S_.work--;
   }
 }, 60);
 
@@ -190,6 +194,7 @@ function setJava(text) {
 
 const fromText = later(async () => {
   const text = cm.getValue(), seq = ++S_.seq;
+  S_.work++;
   try {
     const got = await api('parse', {text});
     if (seq !== S_.seq) return;
@@ -197,6 +202,8 @@ const fromText = later(async () => {
     if (got.block) updateBlocks(got.block);
   } catch (e) {
     status(e.message, true);
+  } finally {
+    S_.work--;
   }
 }, 250);
 
@@ -298,14 +305,34 @@ function saveNow() {
     const got = await api('write', {path, text, stamp: S_.stamp});
     if (path !== S_.path) return;
     if (got.conflict) return conflict(path, text);
+    if (got.mine && got.text !== text) {   // somebody else changed other lines: the file now has both
+      S_.stamp = got.mine;
+      S_.saved = text;
+      showSaved();
+      return pull(path);
+    }
     S_.stamp = got.stamp;
     S_.saved = text;
     showSaved();
   });
 }
 
+/** Nothing is being typed, dragged or converted, so new text may come in. */
+const calm = () => !fromBlocks.pending() && !fromText.pending() && !S_.work && !ws.isDragging() && !Blockly.WidgetDiv.isVisible() && !Blockly.DropDownDiv.isVisible();
+
+/** Brings in what is on the disk, unless the user is in the middle of a change; then it waits for the next time. */
+async function pull(path) {
+  const text = cm.getValue();
+  if (!calm() || text !== S_.saved) return false;
+  if ((await api('stamp', {path})).held) return false;   // an AI changed it, and nobody has said yes yet
+  const got = await api('read', {path});
+  if (path !== S_.path || cm.getValue() !== text || !calm()) return false;
+  takeFile(path, got, true);
+  return true;
+}
+
 async function conflict(path, text) {
-  const mine = await dialog('The file changed', el('p', {}, `${path.split('/').pop()} was changed by another program while you were editing it. Which version do you want to keep?`),
+  const mine = await dialog('The file changed', el('p', {}, `${path.split('/').pop()} was changed ${GUEST || Share.on ? 'in the same place by someone else' : 'by another program'} while you were editing it. Which version do you want to keep?`),
     [['Keep mine', true], ['Use the other one', false]]);
   if (mine) {
     const got = await api('write', {path, text, stamp: 'force'});
@@ -338,7 +365,10 @@ async function openFile(path) {
 }
 
 async function loadFile(path, keepView) {
-  const got = await api('read', {path});
+  takeFile(path, await api('read', {path}), keepView);
+}
+
+function takeFile(path, got, keepView) {
   fromBlocks.cancel(); fromText.cancel(); save.cancel();
   S_.seq++;
   Object.assign(S_, {path, stamp: got.stamp, saved: got.text, asked: null});
@@ -364,10 +394,11 @@ async function loadFile(path, keepView) {
 
 /** Notices when Android Studio or git changes the open file. */
 async function watch() {
+  await Share.tick();   // first: a change by an AI has to wait for an answer
   await lookAtDisk();
   await lookForBlocks().catch((e) => status(e.message, true));
-  if (Terms.some((t) => t.running) && ++S_.ticks % 3 === 0) await lookForFiles().catch((e) => status(e.message, true));
-  setTimeout(watch, 1500);
+  if ([...Terms, Shell].some((t) => t.running) && ++S_.ticks % 3 === 0) await lookForFiles().catch((e) => status(e.message, true));
+  setTimeout(watch, GUEST || Share.on || !$('#ask').hidden ? 600 : 1500);
 }
 
 /** Shows files that another program added or removed, when the user comes back to this window. */
@@ -384,12 +415,13 @@ async function lookAtDisk(who = 'another program') {
   if (S_.path && !document.hidden && !$('.shade')) {
     await queue(async () => {
       const path = S_.path;
-      const {stamp} = await api('stamp', {path});
-      if (path !== S_.path || !stamp || stamp === S_.stamp || fromBlocks.pending() || fromText.pending()) return;
+      const {stamp, held} = await api('stamp', {path});
+      if (held || path !== S_.path || !stamp || stamp === S_.stamp || fromBlocks.pending() || fromText.pending()) return;
       const text = cm.getValue();
       if (text === S_.saved) {
-        await loadFile(path, true);
-        status(`Reloaded: the file was changed by ${who}.`);
+        if (await pull(path)) status(GUEST || Share.on ? 'Somebody else changed this file' : `Reloaded: the file was changed by ${who}.`);
+      } else if (GUEST || Share.on) {
+        save();   // puts both changes together
       } else if (S_.asked !== text) {
         await conflict(path, text);
       }
@@ -515,7 +547,7 @@ async function openProject(path) {
   Env.hardware = [];
   useProject(got);
   Ai.reset();
-  Terms.forEach((t) => t.reset());
+  [...Terms, ...Tools.all].forEach((t) => t.reset());
   document.title = got.project.name + ' - FTC Blocks';
   $('#st-file').textContent = got.project.root;
   drawWelcome();
@@ -736,6 +768,12 @@ const COMMANDS = {
   codex: () => Ai.open('codex'),
   agy: () => Ai.open('agy'),
   gemini: () => Ai.open('gemini'),
+  terminal: () => ($('#tools').hidden || Tools.tab !== 'shell' ? Tools.open('shell') : Tools.close()),
+  build: () => Tools.gradle('build'),
+  install: () => Tools.gradle('install'),
+  connect: () => Tools.gradle('connect'),
+  clean: () => Tools.gradle('clean'),
+  otherTask: () => Tools.other(),
   collapseClasses: () => {   // classes inside another class; a file's only class stays open
     ws.getAllBlocks(false).filter((b) => b.type === 'java_class' && b.getSurroundParent()?.type === 'java_class').forEach((b) => b.setCollapsed(true));
     goTop();
@@ -878,7 +916,7 @@ function setUp() {
     if (!(e.ctrlKey || e.metaKey) || $('.shade') || e.target.closest('.term')) return;
     const step = {z: e.shiftKey ? 'redo' : 'undo', y: 'redo'}[e.key.toLowerCase()];
     if (step && !$('#view-config').hidden && !e.target.closest('#ai')) { e.preventDefault(); return Cfg[step](); }
-    const key = {',': 'settings', s: 'save', o: 'open', f: 'find', i: 'assistant', k: 'insert'}[e.key.toLowerCase()];
+    const key = {',': 'settings', s: 'save', o: 'open', f: 'find', i: 'assistant', k: 'insert', '`': 'terminal'}[e.key.toLowerCase()];
     if (!key || (key === 'find' && cm.hasFocus())) return;
     e.preventDefault();
     run(key);
@@ -894,7 +932,17 @@ guard(async () => {
   const web = theme().web;   // the blocks are measured, so their font has to be there first
   if (web) await Promise.race([Promise.all([400, 700].map((w) => document.fonts.load(`${w} 12px ${web}`))), new Promise((r) => setTimeout(r, 3000))]);
   setUp();
-  S_.info = await api('start');
+  if (GUEST && !TOKEN) await Share.join();
+  try {
+    S_.info = await api('start');
+  } catch (e) {
+    if (!GUEST || TOKEN && sessionStorage.getItem('token')) throw e;
+    await Share.join();   // the host started sharing again, with another code
+    S_.info = await api('start');
+  }
+  if (GUEST) Object.assign(S_.info, {sizes: {}, stay: false}, guestSettings.read());
+  Share.now = S_.info.sharing;
+  Share.on = !!S_.info.sharing;
   Sizes.set(S_.info.sizes, false);
   BlockMenu.set(S_.info.stay);
   Rules.set(S_.info.rules);
@@ -902,6 +950,9 @@ guard(async () => {
   drawWelcome();
   if (S_.project) $('#st-file').textContent = S_.project.root;
   watch();
-  Ai.resume();
+  if (!GUEST) {
+    await Ai.resume();
+    for (const t of Tools.all) if (await t.resume()) break;
+  }
   await openAgain();
 });
