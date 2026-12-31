@@ -75,7 +75,7 @@ browser instead. `--browser` does the same anywhere.
 - **View > Settings** (Ctrl+,) has eleven themes: Windows 7, Windows XP, Windows 98, NES, PlayStation, Modern (like Scratch), and
   Tokyo Night, Catppuccin, Dracula, Monokai Pro and SynthWave '84, which also colour the Java and the terminals.
   **Colours of the Java code** and **Colours of the block menu** use one of those five for only that part (or **Both** at once), for example Dracula code in a plain dark Modern app.
-  It also sets the size of the menu blocks, the letters and every pane. Panes and dialogs can be resized by dragging their edges too.
+  It also sets the size of the menu blocks, the letters and every pane. Panes and dialogs can be resized by dragging their edges too. Windows such as Settings move when you drag their title bar.
 - **Keep the block menu open when I click, drag or zoom**, in the same window, leaves the menu open until you click its category again or press Escape.
 - Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.
 - **File > Combine OpModes into one file** puts several OpModes in one Java file; the robot still lists each one.

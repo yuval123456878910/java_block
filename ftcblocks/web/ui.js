@@ -61,6 +61,20 @@ function resizeWindow(e) {
   grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = null; };
 }
 
+/** Drags a window by its title bar. A part of the bar always stays on the screen, so that it can be dragged back. A double click puts it in the middle again. */
+function moveWindow(e) {
+  if (e.button || e.target.closest('button')) return;
+  const bar = e.currentTarget, box = bar.closest('.window'), r = bar.getBoundingClientRect();
+  const [x, y] = (box.style.translate || '0 0').split(' ').map((v) => parseFloat(v) || 0), between = (v, a, b) => Math.max(a, Math.min(b, v));
+  e.preventDefault();
+  bar.setPointerCapture(e.pointerId);
+  bar.onpointermove = (m) => {
+    const dx = between(m.clientX - e.clientX, 80 - r.right, innerWidth - 80 - r.left), dy = between(m.clientY - e.clientY, -r.top, innerHeight - r.height - r.top);
+    box.style.translate = `${x + dx}px ${y + dy}px`;
+  };
+  bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = null; };
+}
+
 /** Opens a modal window. buttons: [[label, value | function]]. Resolves with the chosen value (null = closed). */
 function dialog(title, body, buttons = [['OK', true]], width = 440) {
   return new Promise((resolve) => {
@@ -90,7 +104,7 @@ function dialog(title, body, buttons = [['OK', true]], width = 440) {
       }
     }},
     el('div', {className: 'window glass active', style: `--w:${width}px`},
-      el('div', {className: 'title-bar'},
+      el('div', {className: 'title-bar', onpointerdown: moveWindow, ondblclick: (e) => { if (!e.target.closest('button')) e.currentTarget.closest('.window').style.translate = ''; }},
         el('div', {className: 'title-bar-text', id}, title),
         el('div', {className: 'title-bar-controls'}, el('button', {'aria-label': 'Close', type: 'button', onclick: () => close(null)}))),
       el('div', {className: 'window-body has-space'}, body),
