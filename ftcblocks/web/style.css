@@ -356,3 +356,43 @@ html[data-regular] .ftc, html:not([data-regular]) .regular { display: none !impo
 #log-list summary { color: var(--dim); cursor: pointer; }
 #log-list .print { font-family: Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 12px; white-space: pre-wrap; }
 #log-list:not(.prints) .print { display: none; }
+
+/* older versions, finding, Git */
+.history { display: grid; grid-template-columns: 150px 1fr; gap: 8px; }
+.history .folders, .history .diff { height: min(420px, 50vh); max-height: none; margin: 0; }
+.history .folders button { width: 100%; }
+.history .folders button[aria-selected=true] { background: var(--pick) !important; color: var(--pick-text) !important; }
+.diff { overflow: auto; border: 1px solid var(--line-soft); background: var(--paper); font: 11.5px/1.45 Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; padding: 4px 0; }
+.diff div { white-space: pre; width: max-content; min-width: 100%; padding: 0 6px; }
+.diff .plus { background: var(--plus); }
+.diff .minus { background: var(--minus); }
+.diff .at { color: var(--dim); }
+.search > input { width: 100%; }
+.search h2 { margin: 6px 4px 2px; }
+.search .folders { height: min(420px, 50vh); max-height: none; }
+.search .hit { display: flex; gap: 8px; width: 100%; text-align: left; overflow: hidden; }
+.search .hit .time { flex: none; width: 34px; margin-right: 8px; text-align: right; color: var(--dim); }
+.search .hit code { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.search mark { background: #ffe58a; color: #000; }
+#git section { margin-bottom: 12px; }
+#git .row input { flex: 1; min-width: 0; }
+#git .folders { max-height: 150px; }
+#git .log p { margin: 2px 4px; }
+
+/* suggestions while typing Java */
+.CodeMirror-hints { z-index: 110; border-radius: 0; border-color: var(--list-line); background: var(--paper); color: var(--text); font: 12px/1.5 Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; }
+.CodeMirror-hint.suggestion { display: flex; justify-content: space-between; gap: 24px; color: var(--text); }
+.CodeMirror-hint.suggestion b { font-weight: 400; }
+.CodeMirror-hint.suggestion span { color: var(--dim); }
+li.CodeMirror-hint.CodeMirror-hint-active.suggestion { background: var(--pick); color: var(--pick-text); }
+
+/* the tutorial */
+#lesson { position: fixed; right: 18px; bottom: 44px; width: min(400px, calc(100vw - 36px)); z-index: 55; }
+#lesson .window { max-width: none; width: auto; margin: 0; }
+#lesson p { margin: 0 0 8px; }
+#lesson .row { gap: 6px; flex-wrap: wrap; }
+.point-here { outline: 3px solid #f59e0b !important; outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) { .point-here { animation: point-here 1.2s infinite alternate; } }
+@keyframes point-here { to { outline-color: #f59e0b44; } }
+
+.news { max-height: 200px; overflow: auto; margin: 0; padding-left: 20px; }

@@ -1,2 +1,4 @@
 *.bat text eol=crlf
 ftcblocks/web/vendor/** -diff linguist-vendored
+# Downloaded one by one from GitHub, which gives it as it is stored
+installer/*.bat -text

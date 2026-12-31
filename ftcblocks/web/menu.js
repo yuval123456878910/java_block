@@ -103,6 +103,7 @@ function fileMenu(e, path) {
     ['Rename…', 'F2', () => renameFile(path)],
     ['Make a copy…', '', () => copyFile(path)],
     ...(path.endsWith('.java') ? [[Share.work.includes(path) ? '✓ I’m working on this file' : 'I’m working on this file', '', () => Share.toggleWork(path)]] : []),
+    ['Older versions…', '', () => historyDialog(path)],
     ['Copy path', '', () => toClipboard(S_.project.root.includes('\\') ? `${S_.project.root}\\${path.replaceAll('/', '\\')}` : `${S_.project.root}/${path}`)],
     null,
     ['New Java file…', '', () => newFile('java', packageOf(dir))],

@@ -1,12 +1,14 @@
 """python -m ftcblocks [folder] [--browser]"""
 
 import argparse
+import subprocess
 import sys
 import threading
 import webbrowser
 
 from .project import ProjectError
 from .server import App, serve
+from .update import ROOT
 
 
 def main():
@@ -23,7 +25,9 @@ def main():
             app.api_open(a.project)
         except ProjectError as e:
             sys.exit(str(e))
-    _, url = serve(app, a.port)
+    server, url = serve(app, a.port)
+    # After an update the app starts again. The same way, but with the project that was open last.
+    again = lambda: [sys.executable, "-m", "ftcblocks", *app.again, *(["--browser"] if a.browser else []), *(["--no-open"] if a.no_open else []), *(["--port", str(a.port)] if a.port else [])]
 
     if not a.browser and not a.no_open:
         try:
@@ -39,9 +43,11 @@ def main():
                 got = win.create_file_dialog(kind)
                 return got[0] if got else None
 
-            app.pick_folder = pick
+            app.pick_folder, app.close = pick, win.destroy
             try:
                 webview.start()
+                if app.again is not None:
+                    subprocess.Popen(again(), cwd=ROOT)
                 return
             except Exception as e:   # no GUI toolkit on this computer
                 app.pick_folder = None
@@ -49,8 +55,14 @@ def main():
     print(f"FTC Blocks is running at {url}\nPress Ctrl+C to stop.")
     if not a.no_open:
         webbrowser.open(url)
+    end = threading.Event()
+    app.close = end.set
     try:
-        threading.Event().wait()
+        while not end.wait(3600):   # Windows does not see Ctrl+C in a wait without an end
+            pass
+        server.shutdown()
+        server.server_close()
+        subprocess.call(again(), cwd=ROOT)
     except KeyboardInterrupt:
         pass
 

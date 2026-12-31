@@ -16,12 +16,12 @@ from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ai, asks, combine, config, convert, gemini, join, refactor, robotlog, share, specs, terminal, testing
+from . import ai, asks, combine, complete, config, convert, gemini, git, join, refactor, robotlog, share, specs, terminal, testing, update
 from .project import CUSTOM_FILE, HOME, TESTS_FILE, Project, ProjectError, custom_spec, scan_configs, stamp, write_atomic
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
-UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "join_friend", "hook", "log_poll", "join_project", "leave", "ask_ai", "answer_ask"}   # these wait for something, so must not hold the lock
+UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "join_friend", "hook", "log_poll", "join_project", "leave", "ask_ai", "answer_ask", "git", "git_do", "update"}   # these wait for something, so must not hold the lock
 
 PALETTES = ("tokyo", "catppuccin", "dracula", "monokai", "synthwave")   # themes whose colours can also be used for only the code or the block menu; see web/palettes.css
 DARK_THEMES = ("ps1", *PALETTES)   # always dark
@@ -43,6 +43,10 @@ class App:
         self.pick_folder = None   # set by the native window
         self.lock = threading.RLock()
         self.shared = None   # a share.Share while other people can join
+        self.files = complete.Files()
+        self.close = None    # set by __main__: ends the app
+        self.again = None    # the project to start again with
+        self.git_lock = threading.Lock()
         self.joined = None   # a join.Joined while this is the copy of somebody else's project
         self.host = share.person("Host")
         self.saved_marks = 0
@@ -476,7 +480,86 @@ class App:
         return dict(stamp=new, conflict=False, text=both, mine=mine)
 
     def api_refresh(self):
-        return self._need().info()
+        self._need().keep_changes()
+        return self.project.info()
+
+    def api_practice(self):
+        return self.api_open(Project.practice().root)
+
+    # ---- older versions, finding, suggestions
+
+    def api_versions(self, path=None):
+        """The older versions of a file, and the files that were deleted."""
+        p = self._need()
+        p.keep_changes()
+        return dict(versions=p.versions(path) if path else [], deleted=p.deleted())
+
+    def api_version(self, path, id):
+        """diff: what coming back to it would change."""
+        p = self._need()
+        text = p.version(path, id)
+        return dict(text=text, diff=asks.diff(p.sync_read(path)[0], text))
+
+    def api_restore(self, path, id):
+        self._need().restore(path, id)
+        return dict(project=self.project.info())
+
+    def api_search(self, text, exact=False):
+        return dict(found=self._need().search(str(text)[:200], bool(exact)))
+
+    def api_complete(self, path, text, offset):
+        p = self._need()
+        texts = {k: v for k, v in p.texts().items() if k != path}
+        return complete.suggest(text, int(offset), self.files.all(texts), not p.regular)
+
+    def api_locate(self, text, line):
+        """The way to the block of a line."""
+        return dict(way=convert.locate(text, line, self.registry))
+
+    # ---- the app itself
+
+    def api_update(self, do=False):
+        """Looks for a newer version of the app, or puts it in place."""
+        with self.git_lock:
+            u = update.Update()
+            if do:
+                u.apply()
+            return dict({} if do else u.check(), restart=bool(self.close))
+
+    def api_restart(self):
+        if not self.close:
+            raise ProjectError("Close FTC Blocks and start it again.")
+        self.again = [str(self.project.root)] if self.project and not self.joined else []
+        threading.Timer(.5, self.close).start()   # after this answer
+        return {}
+
+    # ---- Git and GitHub
+
+    def _git(self):
+        with self.lock:
+            p = self._need()
+            if self.joined:
+                raise ProjectError("This is a copy of somebody else's project. The person who shares it can save versions of it.")
+            return p, git.Git(p.root)
+
+    def api_git(self):
+        with self.git_lock:
+            return self._git()[1].status()
+
+    def api_git_do(self, what, **args):
+        """what: start, who, connect, save, get or send"""
+        if what not in ("start", "who", "connect", "save", "get", "send"):
+            raise ProjectError("Unknown request.")
+        with self.git_lock:
+            p, g = self._git()
+            try:
+                done = getattr(g, what)(**args)
+            finally:
+                if what == "get":
+                    with self.lock:   # these changes are of the team, not of an AI
+                        for path in list(p.known):
+                            p.known[path] = p.stamp(path)
+            return dict(done or {}, status=g.status())
 
     def api_pick(self):
         return dict(path=self.pick_folder() if self.pick_folder else None)
