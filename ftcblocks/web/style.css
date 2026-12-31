@@ -272,3 +272,13 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .rules .row > input { flex: 0 0 90px; min-width: 0; }
 .rules .row > select { flex: 1; min-width: 0; }
 #st-rules { cursor: pointer; }
+
+/* tests */
+.tests .mark { display: inline-block; width: 16px; font-weight: 700; color: var(--dim); }
+.tests button .mark.ok, .tests .result.ok, #tests-sum.ok { color: var(--ok); }
+.tests button .mark:is(.bad, .error), .tests .result:is(.bad, .error) { color: var(--bad); }
+.tests button[aria-current=true] .mark { color: inherit; }
+.tests .result { margin: 2px 0; font-weight: 600; overflow-wrap: anywhere; }
+.tests .row > select { flex: none; width: auto; }
+.tests .row > input { flex: 1; }
+#tests-sum { min-height: 1.4em; margin: 8px 0 0; }

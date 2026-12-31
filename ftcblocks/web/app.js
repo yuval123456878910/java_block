@@ -749,6 +749,11 @@ const COMMANDS = {
     showDark();
     await api('settings', {dark: on});
   },
+  tests: (fresh) => {
+    needProject();
+    if (!S_.path) return say('Tests', 'Open a Java file first.');
+    return testsDialog(typeof fresh === 'string' ? fresh : null);
+  },
   custom: () => { needProject(); return customDialog(); },
   find: async () => {
     const what = await askText('Find a block', 'Text on the block:', S_.find || '');
@@ -772,7 +777,7 @@ const COMMANDS = {
 
 const showDark = () => { $('#dark-state').textContent = document.documentElement.classList.contains('dark') ? 'On' : 'Off'; };
 
-const run = (name) => guard(() => COMMANDS[name]());
+const run = (name, ...args) => guard(() => COMMANDS[name](...args));
 
 // ---------------------------------------------------------------- zoom
 

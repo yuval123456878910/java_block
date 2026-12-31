@@ -31,6 +31,10 @@ browser instead. `--browser` does the same anywhere.
   and new blocks appear by themselves.
   A block can be a command, a value, an annotation, or a part of a class: a field, a method or a whole class, with
   `public` / `private` / `static` as a choice.
+- **Tests:** choose **Edit > Tests**, or right-click a function that returns something. Say what goes in and what has to come out, and
+  **Run all tests** checks it with real Java on your computer (Android Studio brings it). The tests are saved in `ftc-tests.json`.
+  A function that uses motors or sensors cannot run without the robot, so put the calculation in a function of its own. The gamepads
+  can be set: `gamepad1.a = true`.
 - **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group.
   `ensure: <return> > 10` at the top of a function checks every value it returns: a written-out value that breaks it gets a warning
   at once, also in a call such as `f(7)`, and any other value is checked while the robot runs (the OpMode stops with a message). The other blocks are `allow if`,

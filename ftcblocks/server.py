@@ -11,12 +11,12 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ai, combine, config, convert, gemini, refactor, specs, terminal
+from . import ai, combine, config, convert, gemini, refactor, specs, terminal, testing
 from .project import HOME, NEW_FILES, Project, ProjectError, custom_spec, scan_configs, write_atomic
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
-UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write"}   # these wait for something, so must not hold the lock
+UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests"}   # these wait for something, so must not hold the lock
 
 THEMES = ("seven", "xp", "w98", "nes", "ps1", "modern")   # the first is the normal one; see web/settings.js
 SIZES = {"blocks", "menu", "letters", "side", "java", "text", "config", "ai"}
@@ -194,6 +194,23 @@ class App:
         p.save_custom_blocks(blocks)
         self._reload_blocks()
         return self.api_blocks()
+
+    def api_tests(self, path, text):
+        """The tests of the project, and what can be tested in the open file."""
+        return dict(tests=self._need().tests(), functions=testing.functions(text))
+
+    def api_save_tests(self, tests):
+        self._need().save_tests(tests)
+        return {}
+
+    def api_run_tests(self, tests, path, text):
+        """path, text: the open file as it is in the editor."""
+        tests = testing.clean(tests)
+        with self.lock:
+            sources = self._need().texts()
+        if path:
+            sources[path] = text
+        return dict(results=testing.run(tests, sources))
 
     def api_custom_stamp(self):
         return dict(stamp=self._need().custom_stamp())

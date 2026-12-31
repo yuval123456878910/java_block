@@ -9,11 +9,12 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import combine, config, refactor, specs
+from . import combine, config, refactor, specs, testing
 
 HOME = Path(os.environ.get("FTCBLOCKS_HOME", Path.home() / ".ftcblocks"))
 SKIP = {"build", ".git", ".gradle", ".idea", "node_modules", "libs"}
 CUSTOM_FILE = "ftc-blocks.json"
+TESTS_FILE = "ftc-tests.json"
 
 
 class ProjectError(Exception):
@@ -466,6 +467,19 @@ class Project:
             return stamp((self.root / CUSTOM_FILE).read_bytes())
         except OSError:
             return None
+
+    def tests(self):
+        """The tests the user made for their functions."""
+        try:
+            got = json.loads((self.root / TESTS_FILE).read_text("utf-8-sig"))
+        except FileNotFoundError:
+            return []
+        except ValueError as e:
+            raise ProjectError(f"{TESTS_FILE} is damaged: {e}") from None
+        return testing.clean(got.get("tests") if isinstance(got, dict) else None)
+
+    def save_tests(self, tests):
+        write_atomic(self.root / TESTS_FILE, (json.dumps(dict(tests=testing.clean(tests)), indent=2, ensure_ascii=False) + "\n").encode())
 
     def save_custom_blocks(self, blocks):
         write_atomic(self.root / CUSTOM_FILE, (json.dumps(dict(blocks=blocks), indent=2) + "\n").encode())
