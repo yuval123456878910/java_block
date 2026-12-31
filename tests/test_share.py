@@ -77,6 +77,12 @@ def test_guests_do_not_see_where_it_is(shared, demo):
     assert ask(shared.main, "start", token=shared.token)[1]["project"]["root"] == str(demo)
 
 
+def test_a_guest_makes_a_file_in_a_new_folder(shared, demo):
+    status, got = ask(shared.port, "create", dict(kind="enum", name="Side", package="org.firstinspires.ftc.teamcode.shooter"), shared.guest)
+    assert status == 200 and (demo / got["path"]).parent.name == "shooter"
+    assert ask(shared.port, "blocks", token=shared.guest)[0] == 200   # the window asks for these after a new file
+
+
 def test_a_guest_has_an_own_theme(shared):
     page = lambda **k: ask(shared.port, "/", method="GET", **k)[1]
     assert b'data-theme="seven" data-guest=""' in page() and b'data-theme="nes" class="dark" data-guest' in page(cookie="a=b; ftclook=nes.1")

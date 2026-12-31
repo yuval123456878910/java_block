@@ -315,7 +315,7 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .share-code { letter-spacing: .15em; }
 #share-form .row { align-items: center; gap: 8px; margin: 6px 0; }
 #join-code { text-transform: uppercase; letter-spacing: .2em; }
-html[data-guest] :is(.host, [data-do=open], [data-do=findConfigs], [data-do=assistant], [data-do=claudeCode], [data-do=codex], [data-do=agy], [data-do=gemini]) { display: none; }
+html[data-guest] :is(.host, [data-do=open], [data-do=findConfigs], [data-do=joinProject], [data-do=claudeCode], [data-do=codex], [data-do=agy], [data-do=gemini]) { display: none; }
 
 /* an AI asks to change a file */
 #ask { position: fixed; right: 18px; bottom: 44px; width: min(480px, calc(100vw - 36px)); z-index: 60; }
