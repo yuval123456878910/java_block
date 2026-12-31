@@ -21,15 +21,17 @@ class TextField extends Blockly.FieldTextInput {
 
 /** A drop-down of names that also accepts any other name. */
 class NameField extends Blockly.FieldDropdown {
-  constructor(value, suggest, title) {
+  /** label: how a name shows in the list; chosen: called with the block and the name that was picked. */
+  constructor(value, suggest, title, {label = (n) => n || '(nothing)', chosen = null} = {}) {
     super(function() {
       const field = this;
       const now = field?.getValue?.() || value;
       const names = [...new Set([now, ...suggest(field?.getSourceBlock?.())])];
-      return [...names.map((n) => [n || '…', n]), [title + '…', '\u0000']];
+      return [...names.map((n) => [label(n), n]), ['Write your own…', '\u0000']];
     });
     this.maxDisplayLength = 60;
     this.title_ = title;
+    this.chosen_ = chosen;
     this.setValue(value);
   }
   doClassValidation_(v) { return typeof v === 'string' ? v : null; }
@@ -42,8 +44,14 @@ class NameField extends Blockly.FieldDropdown {
     try { super.dropdownCreate(); } finally { this.opening = false; }
   }
   onItemSelected_(menu, item) {
-    if (item.getValue() !== '\u0000') return super.onItemSelected_(menu, item);
-    askText(this.title_, 'Name:', this.getValue()).then((v) => {
+    if (item.getValue() !== '\u0000') {
+      Blockly.Events.setGroup(true);
+      super.onItemSelected_(menu, item);
+      this.chosen_?.(this.getSourceBlock(), item.getValue());
+      Blockly.Events.setGroup(false);
+      return;
+    }
+    askText(this.title_, 'Write your own:', this.getValue()).then((v) => {
       if (v !== null && v.trim()) this.setValue(v.trim());
     });
   }
@@ -118,8 +126,11 @@ const suggestDevices = (block) => Hw.known(mainWs(block)).map((d) => d.name);
 function makeField(arg) {
   switch (arg.kind) {
     case 'opt': return new Blockly.FieldDropdown(arg.options);
-    case 'name': return new NameField(arg.default || 'x', (b) => suggestNames(arg.sub, b), 'Other name');
-    case 'config': return new NameField(arg.default || 'device', suggestDevices, 'Other device');
+    case 'name': return new NameField(arg.default || 'x', (b) => suggestNames(arg.sub, b), 'Name');
+    case 'config': return new NameField(arg.default || 'device', suggestDevices, 'Device');
+    case 'type': return Pick.type(arg.default || 'double', arg.sub);
+    case 'mod': return Pick.mod(arg.sub);
+    case 'params': return new ParamsField('');
     case 'code': return new CodeField('');
     default: return new TextField(arg.default || '');
   }
@@ -199,7 +210,7 @@ const argButtons = (input) => input
 const callBlock = {
   state: {n: 0, o: 0},
   init(b) {
-    b.appendDummyInput('HEAD').appendField('call').appendField(new TextField('doSomething'), 'NAME').appendField('(');
+    b.appendDummyInput('HEAD').appendField('call').appendField(Pick.call(), 'NAME').appendField('(');
     argButtons(b.appendDummyInput('END').appendField(')'));
   },
   update(b, s) {
@@ -215,7 +226,7 @@ const callBlock = {
 const newBlock = (anon) => ({
   state: {n: 0},
   init(b) {
-    b.appendDummyInput().appendField('new').appendField(new TextField('MyClass'), 'TYPE').appendField('(');
+    b.appendDummyInput().appendField('new').appendField(Pick.type('MyClass', 'new'), 'TYPE').appendField('(');
     argButtons(b.appendDummyInput('END').appendField(')'));
     if (anon) b.appendStatementInput('BODY').setCheck(M);
   },
@@ -226,7 +237,7 @@ const arrayBlock = (typed) => ({
   state: {n: 0},
   init(b) {
     const head = b.appendDummyInput().appendField(typed ? 'new array of' : 'array');
-    if (typed) head.appendField(new TextField('double'), 'TYPE');
+    if (typed) head.appendField(Pick.type('double', 'item'), 'TYPE');
     head.appendField('{');
     argButtons(b.appendDummyInput('END').appendField('}'));
   },

@@ -317,6 +317,11 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 #join-code { text-transform: uppercase; letter-spacing: .2em; }
 html[data-guest] :is(.host, [data-do=open], [data-do=findConfigs], [data-do=assistant], [data-do=claudeCode], [data-do=codex], [data-do=agy], [data-do=gemini]) { display: none; }
 
+/* the parameters of a function */
+.params > div { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+.params :is(select, input) { width: 100%; min-width: 0; }
+.params button { min-width: 0; }
+
 /* regular Java, without a robot */
 html[data-regular] .ftc, html:not([data-regular]) .regular { display: none !important; }
 

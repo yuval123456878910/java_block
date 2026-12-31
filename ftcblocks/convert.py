@@ -1312,13 +1312,14 @@ class Writer:
             d = _data(k)
             own = own and keep
             pre, at = d.get("pre", ""), move(d["i"]) if own else ci
-            follows = own and d["q"] == (0 if prev is None else prev + 1)
+            pushed = own and prev_kid and d["q"] == 0   # it was the first, and now something new is above it
+            follows = own and not pushed and d["q"] == (0 if prev is None else prev + 1)
             if own and at == d["i"] and ("\n" in pre or follows) and not (prev_kid and "\n" not in pre and _line_end(prev_kid)):
                 gap = pre
             elif own and follows and "\n" not in pre and not (prev_kid and _line_end(prev_kid)):
                 gap = pre
             else:
-                lines = pre.count("\n") if "pre" in d else (
+                lines = pre.count("\n") if "pre" in d and not (pushed and "\n" not in pre) else (
                     2 if (k["type"] in self.reg.spaced or k["type"] in annos) and prev_kid and prev_kid["type"] not in annos else 1)
                 gap = "\n" * max(1, lines) + at
                 if prev_kid is None:

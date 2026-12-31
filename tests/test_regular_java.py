@@ -125,3 +125,12 @@ def test_other_themes_come_without_the_windows_7_styles(app, tmp_path, monkeypat
             assert (b"7.css" in got) == (name == "seven") and f"themes/{name}.css".encode() in got
     finally:
         httpd.shutdown()
+
+
+@pytest.mark.parametrize("first", ["public class A {\n}\n", "// About\npublic class A {\n}\n"])
+def test_an_import_above_the_first_line_gets_its_own_line(first):
+    reg = convert.Registry(ftc=False)
+    top, _ = convert.java_to_blocks(first, reg)
+    top["inputs"]["BODY"]["block"].insert(0, dict(type="java_import", fields=dict(NAME="java.util.List")))
+    out = convert.blocks_to_java(top, reg)
+    assert out.startswith("import java.util.List;\n") and out.endswith(first)

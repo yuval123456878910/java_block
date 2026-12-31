@@ -78,6 +78,9 @@ browser instead. `--browser` does the same anywhere.
 - **Keep the block menu open when I click, drag or zoom**, in the same window, leaves the menu open until you click its category again or press Escape.
 - Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.
 - **File > Combine OpModes into one file** puts several OpModes in one Java file; the robot still lists each one.
+- **Choose instead of typing:** click the name in a **call** block for a list of the functions in your file, with what they need and give back. The call
+  then gets a place for each value. Types, words such as `public static`, and the parameters of a function are chosen the same way.
+  **Write your own…** at the end of each list takes anything else.
 - **Hardware names fill themselves in.** Choose a device in a `set … to hardware … named …` block and its type and
   variable follow; a missing variable is declared for you. Names come from the robot configuration and from the
   project's other Java files.
@@ -154,6 +157,7 @@ which may use it to improve its products when the key is used for free. Nothing 
 | --- | --- |
 | `ftcblocks/specs.py` | The blocks. An FTC block is one line: its text and a Java template |
 | `ftcblocks/convert.py` | Java to blocks (tree-sitter) and blocks to Java |
+| `ftcblocks/web/pick.js` | The lists for types, parameters and functions |
 | `ftcblocks/run_java.py` | Compiles and runs a program of a regular Java project |
 | `ftcblocks/config.py` | Robot configuration XML, following the FTC SDK |
 | `ftcblocks/ai.py` | The assistant: talking to Claude, its tools, accepting and undoing changes |
