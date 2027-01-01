@@ -208,3 +208,22 @@ def test_update_of_a_clone(tmp_path):
 
 def test_the_packages_of_this_app_are_found():
     assert any(x.startswith("tree-sitter-java") for x in update._needs((update.ROOT / "pyproject.toml").read_text()))
+
+
+def test_settings_of_another_python(monkeypatch, tmp_path):
+    """Someone had PYTHONPATH set to another version: the installer, the app and what it starts all loaded the wrong files."""
+    import os
+    import sys
+
+    from ftcblocks import __main__
+    (tmp_path / "typing.py").write_text("raise ImportError('the wrong Python')")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setenv("PYTHONHOME", str(tmp_path))
+    r = subprocess.run([sys.executable, "-E", "-m", "ftcblocks", str(tmp_path / "nothing")], cwd=update.ROOT, capture_output=True, text=True)
+    assert r.returncode == 1 and "wrong Python" not in r.stderr and "Traceback" not in r.stderr, r.stderr
+    monkeypatch.setattr(sys, "argv", ["ftcblocks", str(tmp_path / "nothing")])
+    with pytest.raises(SystemExit):
+        __main__.main()
+    assert not {"PYTHONPATH", "PYTHONHOME"} & set(os.environ)
+    for f in ("installer/install.ps1", "installer/install.sh", "run.sh", "run.bat"):
+        assert "PYTHONHOME" in (update.ROOT / f).read_text()

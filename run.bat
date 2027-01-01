@@ -1,5 +1,8 @@
 @echo off
 cd /d "%~dp0"
+rem Settings of another Python would load the wrong files
+set PYTHONHOME=
+set PYTHONPATH=
 if not exist .venv\Scripts\python.exe (
     echo Setting up FTC Blocks, this happens only once...
     py -3 -m venv .venv || python -m venv .venv || goto :nopython

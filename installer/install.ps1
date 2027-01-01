@@ -10,6 +10,8 @@ $app = Join-Path $place "app"
 $new = Join-Path $place "new"
 $python = Join-Path $place "python"
 $env:UV_PYTHON_INSTALL_DIR = Join-Path $place "runtime"
+# Settings of another Python on this computer would make ours load the wrong files.
+Remove-Item Env:PYTHONHOME, Env:PYTHONPATH -ErrorAction SilentlyContinue
 $env:UV_CACHE_DIR = Join-Path $place "cache"
 $links = @([Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("Programs")) | Where-Object { $_ } | ForEach-Object { Join-Path $_ "FTC Blocks.lnk" }
 
@@ -73,14 +75,14 @@ try {
     foreach ($x in $links) {
         $link = $shell.CreateShortcut($x)
         $link.TargetPath = Join-Path $python "Scripts\pythonw.exe"
-        $link.Arguments = "-m ftcblocks"
+        $link.Arguments = "-E -m ftcblocks"   # -E: without the settings of another Python
         $link.WorkingDirectory = $app
         $link.IconLocation = Join-Path $app "installer\ftcblocks.ico"
         $link.Description = "FTC robot code as blocks and Java"
         $link.Save()
     }
     Write-Host "Done. FTC Blocks is on your desktop and in the Start menu. Help > Update FTC Blocks gets newer versions."
-    if (-not $NoStart) { Start-Process -FilePath (Join-Path $python "Scripts\pythonw.exe") -ArgumentList "-m", "ftcblocks" -WorkingDirectory $app }
+    if (-not $NoStart) { Start-Process -FilePath (Join-Path $python "Scripts\pythonw.exe") -ArgumentList "-E", "-m", "ftcblocks" -WorkingDirectory $app }
     exit 0
 } catch {
     Write-Host "Error: $($_.Exception.Message)" -ForegroundColor Red

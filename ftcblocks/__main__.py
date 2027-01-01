@@ -1,6 +1,7 @@
 """python -m ftcblocks [folder] [--browser]"""
 
 import argparse
+import os
 import subprocess
 import sys
 import threading
@@ -12,6 +13,8 @@ from .update import ROOT
 
 
 def main():
+    for x in ("PYTHONHOME", "PYTHONPATH"):   # settings of another Python: with them, the programs we start would load the wrong files
+        os.environ.pop(x, None)
     ap = argparse.ArgumentParser(prog="ftcblocks", description="Edit FTC Java code as blocks.")
     ap.add_argument("project", nargs="?", help="FtcRobotController or TeamCode folder to open")
     ap.add_argument("--browser", action="store_true", help="use the web browser instead of a window")
