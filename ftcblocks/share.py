@@ -23,7 +23,8 @@ LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # without those that look alike
 MOST = 12   # guests at the same time
 
 # What a guest may ask for. Anything else, such as terminals (also those with an assistant), Gradle, tests and other folders, is only for the host.
-GUEST = {"start", "blocks", "refresh", "read", "parse", "typed", "generate", "write", "stamp", "create", "delete", "rename", "rename_class", "rename_file", "copy_file",
+GUEST = {"start", "blocks", "refresh", "read", "parse", "typed", "generate", "write", "stamp", "create", "delete", "rename", "rename_class", "rename_file", "copy_file", "move_file",
+         "new_folder", "rename_folder", "delete_folder",
          "opmodes", "combine", "config_read", "config_write", "save_custom", "custom_stamp", "reload_blocks", "tests", "save_tests", "people", "answer_ask", "working",
          "versions", "version", "restore", "search", "complete", "locate",
          "ai_account", "ai_new", "ai_send", "ai_poll", "ai_stop", "ai_answer", "ai_undo",

@@ -102,6 +102,7 @@ function fileMenu(e, path) {
     null,
     ['Rename…', 'F2', () => renameFile(path)],
     ['Make a copy…', '', () => copyFile(path)],
+    ...(path.endsWith('.java') ? [['Move to another folder…', '', () => moveFile(path)]] : []),
     ...(path.endsWith('.java') ? [[Share.work.includes(path) ? '✓ I’m working on this file' : 'I’m working on this file', '', () => Share.toggleWork(path)]] : []),
     ['Older versions…', '', () => historyDialog(path)],
     ['Copy path', '', () => toClipboard(S_.project.root.includes('\\') ? `${S_.project.root}\\${path.replaceAll('/', '\\')}` : `${S_.project.root}/${path}`)],
@@ -116,15 +117,19 @@ function fileMenu(e, path) {
 /** The package that a folder of the project stands for, or null if it is not a folder with Java. */
 function packageOf(dir) {
   const base = S_.project.base;
-  return dir === base ? null : dir.startsWith(base + '/') ? dir.slice(base.length + 1).replaceAll('/', '.') : null;
+  return !base ? dir.replaceAll('/', '.') || null : dir.startsWith(base + '/') ? dir.slice(base.length + 1).replaceAll('/', '.') : null;
 }
 
+const TEAM = 'org.firstinspires.ftc.teamcode';   // every robot project has this package
+const newPackage = () => (S_.project.regular ? '' : TEAM);
+
 function folderMenu(e, dir) {
-  const pkg = packageOf(dir);
+  const pkg = packageOf(dir), own = pkg && (S_.project.regular || !(TEAM + '.').startsWith(pkg + '.'));
   Menu.open(e, [
     ['New Java file here…', '', () => newFile('java', pkg)],
-    ['New Java file in a new folder…', '', () => newFile('java', (pkg ? pkg + '.' : S_.project.regular ? '' : 'org.firstinspires.ftc.teamcode.') + 'newfolder')],
+    ['New folder here…', '', () => newFolder(pkg)],
     ...(S_.project.regular ? [] : [['New robot configuration…', '', () => newFile('config')]]),
+    ...(own ? [null, ['Rename folder…', '', () => renameFolder(dir)], ['Delete folder…', '', () => deleteFolder(dir)]] : []),
   ]);
 }
 
@@ -221,6 +226,69 @@ async function renameFile(path) {
   await showRenamed(got, S_.path);
   if (config) { await loadConfig(got.moved[path]); if (shown) showView('config'); }
   Env.devices = S_.project.devices;
+}
+
+/** The path of the file that is shown, for the commands of the File menu. */
+function shownFile() {
+  needProject();
+  const path = $('#view-config').hidden ? S_.path : Cfg.path;
+  if (!path) throw new Error('Open a file first.');
+  return path;
+}
+
+async function moveFile(path) {
+  if (path.endsWith('.xml')) throw new Error('Robot configurations all have to be in the same folder.');
+  const file = path.split('/').pop(), now = packageOf(path.split('/').slice(0, -1).join('/')) || '';
+  const pkg = el('input', {type: 'text', spellcheck: false, list: 'move-to', value: now}), error = el('p', {className: 'bad wide', hidden: true, role: 'alert'});
+  setTimeout(() => pkg.select());
+  await settle();
+  const got = await dialog(`Move ${file}`, el('div', {className: 'form'}, el('label', {}, 'To package'), pkg,
+    el('datalist', {id: 'move-to'}, S_.project.packages.map((p) => el('option', {value: p}))),
+    el('p', {className: 'hint wide'}, `The package is the folder. Write a new one, such as ${newPackage() ? newPackage() + '.' : ''}shooter, to make a new folder. Other files that use this class get the import they need.`), error),
+  [['Move', async () => {
+    try {
+      return await queue(() => api('move_file', {path, package: pkg.value.trim()}));
+    } catch (e) {
+      error.hidden = false;
+      error.textContent = e.message;
+    }
+  }], ['Cancel', null]]);
+  if (got) await showRenamed(got, S_.path);
+}
+
+/** pkg: the package to put it in */
+async function newFolder(pkg) {
+  needProject();
+  const inside = pkg ?? ((S_.path && packageOf(S_.path.split('/').slice(0, -1).join('/'))) || newPackage());
+  const wanted = (await askText('New folder', `Name of the new folder${inside ? ` in ${inside}` : ''}:`))?.trim();
+  if (!wanted) return;
+  const got = await api('new_folder', {package: (inside ? inside + '.' : '') + wanted.replace(/[\\/]/g, '.')});
+  S_.project = got.project;
+  drawTree();
+  status(got.message + '. Right-click it to make a file in it');
+}
+
+async function renameFolder(dir) {
+  const old = dir.split('/').pop(), wanted = (await askText('Rename folder', `New name for the folder ${old}:`, old))?.trim();
+  if (!wanted || wanted === old) return;
+  await settle();
+  await showRenamed(await queue(() => api('rename_folder', {path: dir, new: wanted})), S_.path);
+}
+
+async function deleteFolder(dir) {
+  const name = dir.split('/').pop(), n = S_.project.java.filter((f) => f.startsWith(dir + '/')).length;
+  if (!(await ask('Delete folder', `Delete the folder ${name}${n ? ` and the ${n === 1 ? 'Java file' : n + ' Java files'} in it` : ''}?${n ? ' File > Older versions brings deleted files back.' : ''}`, 'Delete', 'Cancel'))) return;
+  await settle();
+  const got = await queue(async () => {
+    const done = await api('delete_folder', {path: dir});
+    if (done.deleted.includes(S_.path)) closeFile();
+    return done;
+  });
+  S_.project = got.project;
+  Env.hardware = got.hardware;
+  if (!S_.path) noFile();
+  drawTree();
+  status(got.message);
 }
 
 async function copyFile(path) {

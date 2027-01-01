@@ -313,6 +313,7 @@ class Joined:
                 if now is not None:
                     p._backup(file, file.read_bytes())
                     file.unlink()
+                    p.tidy(file)
                     if self.app.project is p:
                         self.app._move_marks({path: None})
             elif path in JSON:

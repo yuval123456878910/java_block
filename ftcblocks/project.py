@@ -15,6 +15,7 @@ HOME = Path(os.environ.get("FTCBLOCKS_HOME", Path.home() / ".ftcblocks"))
 SKIP = {"build", ".git", ".gradle", ".idea", "node_modules", "libs"}
 CUSTOM_FILE = "ftc-blocks.json"
 TESTS_FILE = "ftc-tests.json"
+TEAM = "org.firstinspires.ftc.teamcode"   # the package of every robot project
 OFTEN = 60   # seconds after which another older version of a file is kept
 
 
@@ -242,6 +243,7 @@ class Project:
                 raise ProjectError("No Java files here. Open the FtcRobotController folder, or its TeamCode folder. For regular Java, use File > New Java project.")
         self.set_regular(not self._is_ftc())
 
+        self.made = set()   # folders made here, for a project whose other folders are not listed
         self.before = {}    # file -> (mark, contents) at the last keep_changes()
         self.keep_changes()
 
@@ -339,19 +341,34 @@ class Project:
         return out
 
     def info(self):
-        files = [self.rel(p) for p in self.java_files()]
+        files, folders = [self.rel(p) for p in self.java_files()], [self.rel(p) for p in self.empty_folders()]
         base = self.rel(self.java_dir)
-        return dict(root=str(self.root), name=self.root.name, java=files, base="" if base == "." else base,
+        return dict(root=str(self.root), name=self.root.name, java=files, folders=folders, base="" if base == "." else base,
                     regular=self.regular, kinds={k: v[0] for k, v in self.kinds.items()},
                     configs=[self.rel(p) for p in self.configs()], devices=self.devices(), packages=self.packages())
 
     def packages(self):
-        dirs = sorted({p.parent.relative_to(self.java_dir).as_posix().replace("/", ".") for p in self.java_files()})
-        dirs = [d for d in dirs if d != "."]
+        dirs = sorted({self.package_of(d) for d in (*(p.parent for p in self.java_files()), *self.empty_folders())})
+        dirs = [d for d in dirs if re.fullmatch(r"[\w.]+", d)]   # others, such as my-folder, cannot be a package
         if self.regular:
             return ["", *dirs]
-        team = "org.firstinspires.ftc.teamcode"
-        return dirs if team in dirs else [team] + dirs
+        return dirs if TEAM in dirs else [TEAM] + dirs
+
+    def package_of(self, folder):
+        return ".".join(folder.relative_to(self.java_dir).parts)
+
+    def empty_folders(self):
+        """The folders for Java without anything in them that is listed. In a loose folder, which may be anything, only those made here."""
+        if self.java_dir == self.root:
+            return sorted(d for d in self.made if d.is_dir() and not any(d.rglob("*.java")))
+        out = []
+        for d, dirs, files in os.walk(self.java_dir):
+            dirs[:] = sorted(x for x in dirs if x not in SKIP and not x.startswith("."))
+            if not dirs and not any(f.endswith(".java") for f in files) and Path(d) != self.java_dir:
+                out.append(Path(d))
+            if len(out) > 5000:
+                break
+        return out
 
     # ---- reading and writing
 
@@ -485,16 +502,117 @@ class Project:
         else:
             if not re.fullmatch(r"[A-Za-z_]\w*", name):
                 raise ProjectError("A class name may only use letters, digits and _, and starts with a letter.")
-            if not (self.regular and not package) and not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", package):
-                raise ProjectError("That is not a valid package name.")
+            if name in refactor.KEYWORDS:
+                raise ProjectError(f"“{name}” is a word of Java itself. Choose another name.")
             if kind not in self.kinds:
                 raise ProjectError("Unknown kind of file.")
-            p = self.java_dir.joinpath(*package.split(".") if package else (), f"{name}.java")
+            p = self._package_dir(package) / f"{name}.java"
             text = self._new_text(self.kinds[kind][1], name, package)
         if p.exists():
             raise ProjectError(f"{p.name} already exists.")
         write_atomic(p, text.encode())
         return self.rel(p)
+
+    def _package_dir(self, package):
+        """The folder of a package, which need not exist yet."""
+        if not (self.regular and not package) and not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", package):
+            raise ProjectError("That is not a valid package name. Use letters, digits and _, with a dot between folders.")
+        parts = package.split(".") if package else []
+        for x in parts:
+            if x in refactor.KEYWORDS or x in SKIP:
+                raise ProjectError(f"A folder for Java cannot be called “{x}”. Choose another name.")
+        d = self.java_dir.joinpath(*parts)
+        if not d.resolve().is_relative_to(self.java_dir.resolve()):   # through a link to somewhere else
+            raise ProjectError("That folder is not part of this project.")
+        return d
+
+    # ---- folders
+
+    def new_folder(self, package):
+        d = self._package_dir(package)
+        if d.exists():
+            raise ProjectError(f"“{d.name}” already exists there.")
+        d.mkdir(parents=True)
+        self.made.add(d)
+        return self.rel(d)
+
+    def _fixed(self, d):
+        """The folders that the Java of every robot project is in."""
+        return not self.regular and self.java_dir.joinpath(*TEAM.split(".")).is_relative_to(d)
+
+    def _folder(self, rel):
+        """A folder with Java that may be renamed or deleted."""
+        d = self.root / str(rel)
+        inside = d.is_relative_to(self.java_dir) and d.relative_to(self.java_dir).parts
+        if not inside or any(x in SKIP or x.startswith(".") for x in inside) or not d.is_dir() or d.resolve() != self.java_dir.resolve().joinpath(*inside):
+            raise ProjectError("Only the folders for Java of this project can be changed here.")
+        if self._fixed(d):
+            raise ProjectError("Every robot project has this folder, so it stays as it is.")
+        return d
+
+    def move_file(self, rel, package):
+        """Puts a Java file in the folder of another package. Returns {old path: new path}."""
+        p = self._listed(rel)
+        if p.suffix != ".java":
+            raise ProjectError("Robot configurations all have to be in the same folder.")
+        target = self._package_dir(package) / p.name
+        if target == p:
+            raise ProjectError(f"{p.name} is in that folder already.")
+        if target.exists():
+            raise ProjectError(f"{p.name} already exists in that folder.")
+        return self._move({p: target}, p, target)
+
+    def rename_folder(self, rel, new):
+        d = self._folder(rel)
+        target = self._package_dir(".".join(filter(None, [self.package_of(d.parent), new])))
+        if target.parent != d.parent:
+            raise ProjectError("A folder name may only use letters, digits and _, and starts with a letter.")
+        if target.exists() and not (new.lower() == d.name.lower() and target.samefile(d)):   # Windows: only the case differs
+            raise ProjectError(f"“{new}” already exists there. Choose another name.")
+        moved = self._move({p: target / p.relative_to(d) for p in self.java_files() if p.is_relative_to(d)}, d, target)
+        self.made = {target / x.relative_to(d) if x.is_relative_to(d) else x for x in self.made}
+        return moved
+
+    def _move(self, files, old, new):
+        """files: {path: new path} of the Java in old, which is a file or a folder and becomes new."""
+        texts, moved = self.texts(), {self.rel(p): self.rel(to) for p, to in files.items()}
+        for rel in moved:
+            self.read(rel)   # says so if it is not UTF-8
+        made = () if self.regular else [(TEAM, "R"), (TEAM, "BuildConfig")]
+        changed = refactor.move(texts, {self.rel(p): self.package_of(to.parent) for p, to in files.items()}, made)
+        for p in files:
+            self._backup(p, p.read_bytes())
+        for rel, text in changed.items():
+            self.write(rel, text, "force")
+        new.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(old, new)
+        return moved
+
+    def delete_folder(self, rel):
+        """Deletes the Java in a folder after a backup, and the folder if nothing else is in it. Returns (the deleted files, whether the folder is gone)."""
+        d, gone, dirs = self._folder(rel), [], []
+        for p in [p for p in self.java_files() if p.is_relative_to(d)]:
+            self.delete(self.rel(p))
+            gone.append(self.rel(p))
+        for x, kids, _ in os.walk(d):
+            kids[:] = [k for k in kids if k not in SKIP and not k.startswith(".")]
+            dirs.append(x)
+        for x in reversed(dirs):
+            try:
+                os.rmdir(x)
+            except OSError:   # there is something in it that is not ours
+                pass
+        return gone, not d.exists()
+
+    def tidy(self, p):
+        """After the other computer deleted this file: the folders that are empty now go as well."""
+        for d in p.parents:
+            if not d.is_relative_to(self.java_dir) or d == self.java_dir or self._fixed(d):
+                break
+            try:
+                d.rmdir()
+            except OSError:
+                break
 
     @staticmethod
     def _new_text(text, name, package):

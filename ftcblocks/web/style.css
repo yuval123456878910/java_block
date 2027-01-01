@@ -62,7 +62,17 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 #tree button.del { display: none; position: absolute; right: 2px; top: 2px; width: 20px; height: 20px; padding: 0; text-align: center; color: var(--bad); }
 #tree button.del::before { display: none; }
 #tree li:hover > button.del, #tree li:focus-within > button.del { display: block; }
-#tree button.del:hover { background: var(--minus); border-color: var(--bad); }
+#tree button.more { right: 24px; color: inherit; }
+#tree summary button.more { right: 2px; }
+#tree summary:is(:hover, :focus-within) > button.more { display: block; }
+#tree button.more:hover { background: var(--point); border-color: var(--point-line); }
+#tree button.del:not(.more):hover { background: var(--minus); border-color: var(--bad); }
+@media (hover: none) {   /* a tablet has no mouse to point with: ⋯ is always there, and Delete is in its menu */
+  #tree li > button.more { display: block; right: 2px; }
+  #tree summary > button.more { display: block; }
+  #tree li > button.del:not(.more) { display: none; }
+  #tree :is(summary, button[data-path]) { padding-right: 24px; }
+}
 #tree button::before, #tree button::after { transition: none; }
 #tree button::before {
   content: ""; opacity: 1; position: absolute; left: 6px; top: 5px; width: 12px; height: 12px; border-radius: 2px;
