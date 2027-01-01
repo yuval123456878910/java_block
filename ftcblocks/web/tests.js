@@ -5,6 +5,7 @@ const TEST_CHECKS = [['is', 'returns'], ['more', 'returns more than'], ['less', 
 
 /** The window with the tests of the open file. fresh: the name of a function to make a new test for; rule: show the test of its rule. */
 async function testsDialog(fresh, rule) {
+  if (Windows.front('tests')) return;
   await settle();
   const path = S_.path, text = cm.getValue(), got = await api('tests', {path, text});
   const all = got.tests, fns = got.functions, byId = Object.fromEntries(fns.map((f) => [f.id, f])), results = new Map();
@@ -83,7 +84,9 @@ async function testsDialog(fresh, rule) {
     sum.className = '';
     sum.textContent = 'Running…';
     try {
-      const tests = [...all], {results: res} = await api('run_tests', {tests, path, text});
+      await settle();   // the program may have changed since this window was opened
+      const now = S_.path === path ? cm.getValue() : (await api('read', {path})).text;
+      const tests = [...all], {results: res} = await api('run_tests', {tests, path, text: now});
       tests.forEach((t, i) => { if (all.includes(t)) results.set(t, res[i]); });
       const bad = tests.filter((t, i) => res[i].state !== 'ok'), away = [...new Set(bad.filter((t) => t.file !== path).map((t) => t.file.split('/').pop()))];
       sum.className = bad.length ? 'bad' : 'ok';
@@ -108,5 +111,5 @@ async function testsDialog(fresh, rule) {
       sum.className = 'bad';
       sum.textContent = e.message;
     }
-  }], ['Cancel', null]], 760);
+  }], ['Cancel', null]], 760, {name: 'tests', height: 600});
 }

@@ -5,6 +5,7 @@ const SLOT_KINDS = [['value', 'socket for a block'], ['text', 'text box'], ['con
   ['name:servo', 'servo variable'], ['name:any', 'any variable'], ['opt:', 'choices (write a|b|c)']];
 
 async function customDialog() {
+  if (Windows.front('custom')) return;
   let blocks = structuredClone(S_.info.custom), at = blocks.length ? 0 : -1;
   const list = el('div', {className: 'folders has-scrollbar'}), form = el('div', {className: 'form'}), error = el('p', {className: 'bad', hidden: true});
 
@@ -62,7 +63,7 @@ async function customDialog() {
       error.hidden = false;
       error.textContent = e.message;
     }
-  }], ['Cancel', null]], 780);
+  }], ['Cancel', null]], 780, {name: 'custom', height: 640});
   if (!saved) return;
   await useBlocks(saved);
   showPalette('custom');
@@ -80,7 +81,7 @@ async function useBlocks(got) {
 
 /** Loads the blocks again after another program, such as Claude Code, changed ftc-blocks.json. */
 async function lookForBlocks() {
-  if (!S_.project || document.hidden || $('.shade')) return;
+  if (!S_.project || document.hidden || asking() || Windows.open.has('custom')) return;
   await queue(async () => {
     const busy = () => fromBlocks.pending() || fromText.pending() || ws.isDragging();
     const {stamp} = await api('custom_stamp');

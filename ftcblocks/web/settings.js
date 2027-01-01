@@ -157,7 +157,7 @@ const BlockMenu = {
       if (added) added.moveBy((ws.getToolbox().getWidth() + menu.getWidth() + 24 - ws.getOriginOffsetInPixels().x) / ws.scale - added.getRelativeToSurfaceXY().x, 0);
     };
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.stay && !$('.shade') && $('#blockly').contains(e.target)) toolbox.clearSelection();
+      if (e.key === 'Escape' && this.stay && !asking() && $('#blockly').contains(e.target)) toolbox.clearSelection();
     });
   },
 };
@@ -165,6 +165,7 @@ const BlockMenu = {
 /** The page is loaded again for another theme, because the blocks are drawn and measured differently. */
 async function useTheme(id) {
   if (id === document.documentElement.dataset.theme) return;
+  Windows.check();
   const loose = S_.path ? ws.getTopBlocks(false).filter((b) => b.type !== 'java_file').length : 0;
   if (loose && !(await ask('Change theme', 'Some blocks are not attached to your program, and changing the theme removes them. Your Java is not affected.', 'Change theme', 'Cancel'))) return;
   await settle();
@@ -181,7 +182,7 @@ async function openAgain() {
   if (!was || was.root !== S_.project?.root) return;
   if (was.path) await openFile(was.path);
   if (was.config) await openConfig(was.config);
-  if (was.settings) settingsDialog();
+  if (was.settings) showView('settings');
 }
 
 /** Other colours for only one part, next to the theme: code (the Java), menu (the block menu), or both at once. */
@@ -206,7 +207,10 @@ function partColours() {
   return el('div', {className: 'parts'}, [['Colours of the Java code', code], ['Colours of the block menu', menu], ['Both', both]].flatMap(([t, box]) => [el('label', {htmlFor: box.id}, t), box]));
 }
 
-async function settingsDialog() {
+const Settings = {at: 0};   // the part that is shown
+
+/** Draws the Settings tab. */
+function drawSettings() {
   const root = document.documentElement;
   const looks = el('div', {className: 'themes'}, Object.entries(THEMES).map(([id, t]) =>
     el('button', {type: 'button', 'aria-pressed': String(id === root.dataset.theme), onclick: () => guard(() => useTheme(id))}, el('i', {style: 'background:' + t.look}), t.name)));
@@ -247,7 +251,7 @@ async function settingsDialog() {
       + 'A block that breaks a rule does not snap in, and Java that breaks one gets a warning. The Java itself is never changed.'),
     el('button', {type: 'button', id: 'set-myblocks', onclick: () => guard(() => run('custom'))}, 'Open My blocks…'),
     el('h2', {style: 'margin-top:14px'}, 'Working together'), Share.form());
-  const pick = (i) => { [look, blocks, experimental].forEach((p, k) => { p.hidden = k !== i; tabs.children[k]?.setAttribute('aria-selected', String(k === i)); }); };
+  const pick = (i) => { Settings.at = i; [look, blocks, experimental].forEach((p, k) => { p.hidden = k !== i; tabs.children[k]?.setAttribute('aria-selected', String(k === i)); }); };
   const tabs = el('div', {className: 'pane-tools', role: 'tablist'}, GUEST ? ['Themes and sizes'] : ['Themes and sizes', 'Blocks', 'Experimental'].map((t, i) =>
     el('button', {type: 'button', role: 'tab', 'aria-selected': String(!i), onclick: () => pick(i)}, t)));
   const look = el('div', {role: 'tabpanel'}, el('h2', {}, 'Theme'), looks,
@@ -255,10 +259,12 @@ async function settingsDialog() {
     partColours(),
     el('h2', {style: 'margin-top:14px'}, 'Sizes'), el('div', {className: 'sizes'}, rows.flat()),
     el('div', {}, stay, el('label', {htmlFor: 'set-stay'}, 'Keep the block menu open when I click, drag or zoom')),
-    el('p', {className: 'hint'}, 'You can also drag the edges between the panes, and the bottom right corner of a window like this one.'),
+    el('p', {className: 'hint'}, 'You can also drag the edges between the panes, and the bottom right corner of a window.'),
     el('button', {type: 'button', onclick: () => {
       Sizes.set(Object.fromEntries(Object.entries(SIZES).map(([k, s]) => [k, s[4]])));
       Object.values(sliders).forEach((f) => f());
     }}, 'Normal sizes'));
-  await dialog('Settings', el('div', {}, tabs, look, blocks, experimental), [['Close', null]], 560);
+  $('#view-settings').replaceChildren(el('div', {className: 'sheet'}, el('div', {className: 'head'}, el('h1', {}, 'Settings'),
+    GUEST ? '' : el('button', {type: 'button', id: 'set-update', onclick: () => run('update')}, 'Update FTC Blocks…')), tabs, look, blocks, experimental));
+  pick(GUEST ? 0 : Settings.at);
 }

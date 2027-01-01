@@ -12,7 +12,7 @@ async function explainDialog(b) {
     here ? el('p', {}, `“${name}” is a function in this file.`) : '', got.choice ? el('p', {}, got.choice) : '',
     got.remember ? el('p', {className: 'remember'}, el('b', {}, 'Good to know: '), got.remember) : '',
     got.java ? [el('h2', {}, 'Your block in Java'), el('pre', {className: 'has-scrollbar'}, got.java)] : '',
-    got.example && !got.own ? [el('h2', {}, 'Example'), place, el('pre', {className: 'has-scrollbar'}, got.example)] : ''), [['OK', true]], 560);
+    got.example && !got.own ? [el('h2', {}, 'Example'), place, el('pre', {className: 'has-scrollbar'}, got.example)] : ''), [['OK', true]], 560, {name: 'explain', here: true, fresh: true});   // here: the blocks are drawn by this page
   let small = null;
   if (got.blocks && place.isConnected) {
     try {

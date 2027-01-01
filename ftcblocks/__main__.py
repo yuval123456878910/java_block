@@ -7,6 +7,7 @@ import sys
 import threading
 import webbrowser
 
+from . import window
 from .project import ProjectError
 from .server import App, serve
 from .update import ROOT
@@ -47,13 +48,14 @@ def main():
                 return got[0] if got else None
 
             app.pick_folder, app.close = pick, win.destroy
+            app.windows, app.on_top = window.set_up()
             try:
                 webview.start()
                 if app.again is not None:
                     subprocess.Popen(again(), cwd=ROOT)
                 return
             except Exception as e:   # no GUI toolkit on this computer
-                app.pick_folder = None
+                app.pick_folder, app.windows, app.on_top = None, "yes", None
                 print(f"Could not open a window ({e}), using the web browser instead.")
     print(f"FTC Blocks is running at {url}\nPress Ctrl+C to stop.")
     if not a.no_open:

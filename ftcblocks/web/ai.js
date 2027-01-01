@@ -100,7 +100,7 @@ const Ai = {
     if (GUEST) {
       $('#ai-connect').hidden = true;
       $('#ai-about').replaceChildren(el('p', {}, allowed ? `This chat uses the ${this.name} account of ${host}, who has not connected one yet. On their computer: AI > ${this.tab === 'chat' ? 'Claude chat' : 'Gemini'}. Then open this tab again.`
-        : `${host} does not let guests use the AI. They can change that on their computer in View > Settings > Experimental.`));
+        : `${host} does not let guests use the AI. They can change that on their computer in Settings > Experimental.`));
       if (!account) this.who = null;   // looks again the next time the tab is opened
     }
     $('#ai-model').hidden = !models;

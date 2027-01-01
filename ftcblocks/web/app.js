@@ -428,7 +428,7 @@ async function lookForFiles() {
 }
 
 async function lookAtDisk(who = 'another program') {
-  if (S_.path && !document.hidden && !$('.shade')) {
+  if (S_.path && !document.hidden && !asking()) {
     await queue(async () => {
       const path = S_.path;
       const {stamp, held, moved} = await api('stamp', {path});
@@ -518,6 +518,8 @@ function useProject(got) {
   S_.project = got.project;
   const regular = !!got.project?.regular;
   if (regular !== 'regular' in document.documentElement.dataset) S_.tab = regular ? 'java' : 'ftc';
+  document.documentElement.toggleAttribute('data-empty', !got.project);
+  $('#tab-code').textContent = got.project ? 'Code' : 'Start';
   document.documentElement.toggleAttribute('data-regular', regular);   // hides what is for robots
   Env.nameKinds = S_.info.nameKinds;
   Env.devices = got.project?.devices || [];
@@ -577,12 +579,14 @@ async function deleteFile(path) {
 
 async function openProject(path) {
   if (!path) return;
+  Windows.check();
   await settle();
   await showProject(await api('open', {path}));
 }
 
 /** After the server opened another project. */
 async function showProject(got) {
+  Windows.closeAll();
   closeFile();
   Cfg.close();
   Env.hardware = [];
@@ -628,6 +632,7 @@ const chooseProject = async () => openProject(await chooseFolder('Open project',
 
 /** Regular Java, without a robot: a new folder with a first program in it. */
 async function newJavaProject() {
+  Windows.check();
   const folder = await chooseFolder('New Java project', 'Choose where to put it. The project gets a folder of its own in there.', 'Put it here');
   if (!folder) return;
   await settle();
@@ -774,10 +779,10 @@ function drawWelcome() {
   const p = S_.project;
   w.replaceChildren(...[
     el('h1', {}, p ? p.name : 'Program with blocks and Java'),
-    el('p', {}, p ? 'Choose a file on the left, or start a new one.' : 'For an FTC robot, open the FtcRobotController folder you use in Android Studio. For regular Java, without a robot, make a new Java project or open a folder with Java files. Everything you build with blocks is written to your Java files as you go.'),
+    el('p', {}, p ? 'Choose a file on the left, or start a new one.' : 'Open the FtcRobotController folder of your robot, or make a new Java project without a robot.'),
     el('div', {className: 'links'}, p
       ? [el('button', {onclick: () => run('new')}, 'New Java file…'), el('button', {onclick: () => run('newFolder')}, 'New folder…'), el('button', {className: 'ftc', onclick: () => run('newConfig')}, 'New robot configuration…')]
-      : [el('button', {onclick: () => run('open')}, 'Open project…'), el('button', {onclick: () => run('newJava')}, 'New Java project (no robot)…'), el('button', {onclick: () => run('joinFriend')}, 'Join a friend’s project…'), el('button', {onclick: () => run('joinProject')}, 'Join with my own AI…'), el('button', {onclick: () => run('firstLesson')}, 'New here? Make your first TeleOp'), el('button', {onclick: () => run('update')}, 'Update FTC Blocks…')]),
+      : [el('button', {onclick: () => run('open')}, 'Open project…'), el('button', {onclick: () => run('newJava')}, 'New project…')]),
     !p && S_.info.recent.length ? el('div', {className: 'recent'}, el('h2', {}, 'Recent projects'),
       S_.info.recent.map((r) => el('button', {onclick: () => guard(() => openProject(r))}, r))) : null].filter(Boolean));
 }
@@ -785,7 +790,9 @@ function drawWelcome() {
 // ---------------------------------------------------------------- commands
 
 function showView(which) {
-  for (const id of ['code', 'config']) {
+  if (which === 'settings') drawSettings();
+  if (which === 'join' && $('#view-join').hidden) Share.drawJoin();
+  for (const id of ['code', 'config', 'join', 'settings']) {
     $('#tab-' + id).setAttribute('aria-selected', String(id === which));
     $('#view-' + id).hidden = id !== which;
   }
@@ -806,8 +813,7 @@ const FOLDABLE = ['java_method', 'java_constructor'];
 const COMMANDS = {
   open: chooseProject,
   newJava: newJavaProject,
-  joinFriend: () => Share.joinFriend(),
-  leaveFriend: () => Share.leave(),
+  join: () => { showView('join'); $('#join-address')?.focus(); },
   runProgram: () => Tools.run(),
   new: () => newFile('java'),
   newConfig: () => newFile('config'),
@@ -837,7 +843,6 @@ const COMMANDS = {
   viewBlocks: () => layout('only-blocks'),
   viewJava: () => layout('only-java'),
   combine: combineOpModes,
-  joinProject: () => Share.joinDialog(),
   assistant: () => Ai.toggle(),
   claudeCode: () => Ai.open('code'),
   codex: () => Ai.open('codex'),
@@ -857,7 +862,7 @@ const COMMANDS = {
   collapse: () => { ws.getAllBlocks(false).filter((b) => FOLDABLE.includes(b.type)).forEach((b) => b.setCollapsed(true)); goTop(); },
   expand: () => ws.getAllBlocks(false).forEach((b) => b.isCollapsed() && b.setCollapsed(false)),
   top: goTop,
-  settings: settingsDialog,
+  settings: () => showView('settings'),
   dark: async () => {
     if (theme().dark) return status('This theme is always dark');
     const on = document.documentElement.classList.toggle('dark');
@@ -900,16 +905,16 @@ const COMMANDS = {
     el('p', {}, 'Untouched code keeps its exact formatting and comments. Java that has no block of its own appears as a grey “Java” block you can click to edit.'),
     el('p', {}, 'Right-click a block to add a comment, duplicate it or fold it. Loose blocks that are not inside the file block are not part of your code.'),
     el('p', {}, 'Older versions of your files are kept. File > Older versions shows them and brings them back, also deleted files.'),
-    el('p', {}, 'New here? Help > Tutorials shows step by step how to make your first programs. Right-click a block and choose “Explain this block” to read what it does.')), [['OK', true]], 520),
+    el('p', {}, 'New here? Help > Tutorials shows step by step how to make your first programs. Right-click a block and choose “Explain this block” to read what it does.')), [['OK', true]], 520, {name: 'help', height: 380}),
 };
 
-const showDark = () => { $('#dark-state').textContent = document.documentElement.classList.contains('dark') ? 'On' : 'Off'; };
+const showDark = () => { if ($('#set-dark')) $('#set-dark').checked = document.documentElement.classList.contains('dark'); $('#dark-state').textContent = document.documentElement.classList.contains('dark') ? 'On' : 'Off'; };
 
 /** What only the host can do: it runs on the computer of the host, or changes which project is open there. */
-const HOST_ONLY = new Set(['newJava', 'joinFriend', 'joinProject', 'git', 'tutorial', 'firstLesson', 'update', 'runProgram', 'findConfigs', 'claudeCode', 'codex', 'agy', 'robotLog', 'terminal', 'robot', 'build', 'connect', 'clean', 'otherTask']);
+const HOST_ONLY = new Set(['newJava', 'join', 'git', 'tutorial', 'firstLesson', 'update', 'runProgram', 'findConfigs', 'claudeCode', 'codex', 'agy', 'robotLog', 'terminal', 'robot', 'build', 'connect', 'clean', 'otherTask']);
 
 const run = (name, ...args) => {
-  if (GUEST && name === 'open') return status(FROM_APP ? 'This is a friend’s project. File > Leave this project brings you back to your own' : 'Only the person who shares this project can open another one');
+  if (GUEST && name === 'open') return status('Only the person who shares this project can open another one');
   if (GUEST && HOST_ONLY.has(name)) return status('Only the person who shares this project can do that, on their computer');
   return guard(() => COMMANDS[name](...args));
 };
@@ -993,7 +998,7 @@ function setUp() {
     document.activeElement?.blur();   // closes the menu
     run(b.dataset.do);
   });
-  $('#tab-code').onclick = () => showView('code');
+  for (const id of ['code', 'join', 'settings']) $('#tab-' + id).onclick = () => showView(id);
   $('#tab-config').onclick = () => guard(async () => {
     if (!Cfg.path && S_.project?.configs.length) await openConfig(S_.project.configs[0]);
     else { Cfg.draw(); showView('config'); }
@@ -1001,13 +1006,13 @@ function setUp() {
   $('#paused-go').onclick = () => { layout(''); cm.setCursor(S_.errors[0].line - 1, 0); cm.scrollIntoView(null, 100); cm.focus(); };
   setUpMenus();
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'F1' && !$('.shade') && !e.target.closest('.term')) { e.preventDefault(); return run('explain'); }
-    if (e.key === 'F2' && !$('.shade') && !e.target.closest('.term') && (cm.hasFocus() || !e.target.matches('input, textarea'))) {
+    if (e.key === 'F1' && !asking() && !e.target.closest('.term')) { e.preventDefault(); return run('explain'); }
+    if (e.key === 'F2' && !asking() && !e.target.closest('.term') && (cm.hasFocus() || !e.target.matches('input, textarea'))) {
       e.preventDefault();
       if (cm.hasFocus()) guard(() => renameAt(cm.getCursor())); else run('rename');
       return;
     }
-    if (!(e.ctrlKey || e.metaKey) || $('.shade') || e.target.closest('.term')) return;
+    if (!(e.ctrlKey || e.metaKey) || asking() || e.target.closest('.term')) return;
     if (e.key === 'Enter' && S_.project?.regular && !GUEST) { e.preventDefault(); return run('runProgram'); }
     const step = {z: e.shiftKey ? 'redo' : 'undo', y: 'redo'}[e.key.toLowerCase()];
     if (step && !$('#view-config').hidden && !e.target.closest('#ai')) { e.preventDefault(); return Cfg[step](); }

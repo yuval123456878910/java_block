@@ -26,6 +26,7 @@ async function updateDialog() {
   if (!got.restart) return say('Updated', 'Close FTC Blocks and start it again to use the new version.');
   const now = await dialog('Updated', el('p', {}, 'FTC Blocks has to start again to use the new version. Programs in the terminals stop, and guests have to join again.'), [['Start again now', true], ['Later', null]]);
   if (!now) return;
+  Windows.check();
   await settle();
   if (Cfg.path && Cfg.save.pending()) await Cfg.saveNow();
   await api('restart');

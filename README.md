@@ -18,7 +18,7 @@ Nothing else is needed, not even Python, and it asks for no administrator. It in
   curl -fsSL https://raw.githubusercontent.com/yuval123456878910/java_block/main/installer/install.sh | sh
   ```
 
-**Help > Update FTC Blocks…** gets the newest version from GitHub and starts the app again. If it fails, the old version stays.
+The **Settings** tab (or **Help**) has **Update FTC Blocks…**, which gets the newest version from GitHub and starts the app again. If it fails, the old version stays.
 To remove the app, run the installer with `-Remove` (Windows) or `--remove` (Mac and Linux). Your projects and older versions of files stay.
 
 ### Or run it from the folder
@@ -57,7 +57,7 @@ browser instead. `--browser` does the same anywhere.
   and new blocks appear by themselves.
   A block can be a command, a value, an annotation, or a part of a class: a field, a method or a whole class, with
   `public` / `private` / `static` as a choice.
-- **Common tab:** turn it on in **View > Settings > Blocks**. It has the functions people use most in Java: print, join, find, contains,
+- **Common tab:** turn it on in **Settings > Blocks**. It has the functions people use most in Java: print, join, find, contains,
   replace, lists, maps, random numbers and the time. The import a block needs is added by itself.
 - **Insert code:** press **Ctrl+K** (or **Edit > Insert code**), type or paste Java, and it goes into the file as blocks: below the
   selected block, or at the end of a function. Whole functions go into the class.
@@ -84,10 +84,10 @@ browser instead. `--browser` does the same anywhere.
   stops with an error on the robot, it says in simple words what is wrong, and **Show** jumps to the line and its block. It also shows which OpMode
   ran and what the code prints with `System.out.println`. Errors from before you connected are read too. After **Compile to robot** it runs by itself,
   and it warns if you changed the line since. Telemetry stays on the Driver Station, and so does the message about a loop that the robot could still stop by itself.
-- **Working together (experimental):** **View > Settings > Experimental > Share this project over Wi-Fi** shows an address and a code.
-  Others on the same Wi-Fi choose **File > Join a friend's project** in their own app and type them in, or open the address in a browser. With **File > Join with my own AI** they work in a copy and use their own Claude Code.
+- **Working together (experimental):** **Settings > Experimental > Share this project over Wi-Fi** shows an address and a code.
+  Others on the same Wi-Fi open the tab **Join a friend** in their own app and type them in; their own AI works right away. Without the app, they open the address in a browser.
   Everybody edits the same code at the same time. See below.
-- **Rules (experimental):** turn them on in **View > Settings > Experimental**. The block menu then has a **Rules** group.
+- **Rules (experimental):** turn them on in **Settings > Experimental**. The block menu then has a **Rules** group.
   `ensure: <return> > 10` at the top of a function checks every value it returns: a written-out value that breaks it gets a warning
   at once, also in a call such as `f(7)`, and any other value is checked while the robot runs (the OpMode stops with a message). The other blocks are `allow if`,
   `refuse if`, `return … only if`, `only continue if` and `return only if`. Each is one line of Java, such as `if (ready) return true;`. With `{ }` around the return it is an ordinary **if** block;
@@ -101,11 +101,13 @@ browser instead. `--browser` does the same anywhere.
   Undo and Redo work here too, and a removed Control Hub can be added again.
 - **File > Find robot configurations in a folder** searches a folder, and all folders in it, for configurations and copies
   the ones you choose into the project.
-- **View > Settings** (Ctrl+,) has eleven themes: Windows 7, Windows XP, Windows 98, NES, PlayStation, Modern (like Scratch), and
+- The **Settings** tab (Ctrl+,) has eleven themes: Windows 7, Windows XP, Windows 98, NES, PlayStation, Modern (like Scratch), and
   Tokyo Night, Catppuccin, Dracula, Monokai Pro and SynthWave '84, which also colour the Java and the terminals.
   **Colours of the Java code** and **Colours of the block menu** use one of those five for only that part (or **Both** at once), for example Dracula code in a plain dark Modern app.
-  It also sets the size of the menu blocks, the letters and every pane. Panes and dialogs can be resized by dragging their edges too. Windows such as Settings move when you drag their title bar.
-- **Keep the block menu open when I click, drag or zoom**, in the same window, leaves the menu open until you click its category again or press Escape.
+  It also sets the size of the menu blocks, the letters and every pane. Panes and dialogs can be resized by dragging their edges too.
+- **Windows of their own:** the lessons, Tests, Git, My blocks, Older versions, Find in all files and How it works open next to the app, so you can put them anywhere,
+  also on another screen, and go on working. On a Mac and on Linux they are panels inside the app that you can drag by their title bar.
+- **Keep the block menu open when I click, drag or zoom**, also in the settings, leaves the menu open until you click its category again or press Escape.
 - Two fingers on the trackpad scroll; pinch (or Ctrl + mouse wheel) zooms the blocks or the Java text.
 - **File > Combine OpModes into one file** puts several OpModes in one Java file; the robot still lists each one.
 - **Choose instead of typing:** click the name in a **call** block for a list of the functions in your file, with what they need and give back. The call
@@ -137,15 +139,15 @@ browser instead. `--browser` does the same anywhere.
 
 ## Working together
 
-- **File > Leave this project** brings you from a friend's project back to your own. Your friend's app has to be up to date for this menu item.
+- The tab **Join a friend** also has the button to leave the project again. The copy on your computer stays.
 - Changes in different places of one file are put together. If two people change the same lines, one of them is asked what to keep.
 - Guests can do the same with the project's Java files, folders and robot configurations as you: make, change, rename, copy, move and delete them. If somebody renames
-  or moves the file you have open, your window follows it. With **Join with my own AI**, an empty folder reaches the others when there is a file in it.
+  or moves the file you have open, your window follows it. If you joined with the app, an empty folder reaches the others when there is a file in it.
 - Guests cannot open a terminal, run Gradle or tests, use Claude Code, Codex or Antigravity, or see other files.
 - Guests can use the **Claude chat** and **Gemini** tabs of the AI pane, each with a chat of their own. These use the account that is connected on your
   computer, so what they ask counts for you; switch it off under the code in the settings. Before an AI changes a file that somebody else has
   open or marked as **I'm working on this file**, that person is asked. A guest's AI sees only the files that the guest sees.
-- **Your own AI in somebody else's project:** choose **File > Join with my own AI** in FTC Blocks on your own computer, with the address and
+- **Your own AI in somebody else's project:** open the tab **Join a friend** in FTC Blocks on your own computer, and type the address and
   the code. You get a copy of the code (in `.ftcblocks/joined` in your home folder) that is kept the same in both directions. Claude Code, Codex, Antigravity,
   the chats, the terminal and the tests then run on your computer, with your own login. Before your AI changes a file that somebody else has open, that person
   is asked. If the Wi-Fi drops, your changes are sent when it is back. When sharing stops, the copy stays, but joining again starts from the shared version;
@@ -218,6 +220,7 @@ which may use it to improve its products when the key is used for free. Nothing 
 | `ftcblocks/asks.py`, `ftcblocks/ask_edit.py` | Asking before an AI changes an open file, and the hook that Claude Code runs |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |
 | `ftcblocks/project.py`, `server.py` | Files, and the local server behind the window |
+| `ftcblocks/window.py`, `ftcblocks/web/windows.js` | Windows of their own for the tools |
 | `ftcblocks/web/` | The window: Blockly, CodeMirror, xterm.js and the themes (`themes/`), all bundled |
 
 ```bash

@@ -1,6 +1,6 @@
 'use strict';
-// Several people in one project over Wi-Fi (experimental). The host turns it on; guests join from their own app or open the address in a browser,
-// or join with their own AI: then their app keeps a copy of the project on their computer.
+// Several people in one project over Wi-Fi (experimental). The host turns it on. Others join with their own app, which keeps a copy of the project on
+// their computer, or open the address in a browser as a guest.
 
 const GUEST = 'guest' in document.documentElement.dataset;
 
@@ -14,20 +14,6 @@ const guestSettings = {
     return {};
   },
 };
-
-/** Came from the window of the own app (File > Join a friend's project), so there is a way back to it. */
-const FROM_APP = GUEST && (() => {
-  const look = /[?&]app=(\w+)\.([01])/.exec(location.search);
-  if (look) {
-    sessionStorage.setItem('fromApp', '1');
-    if (!guestSettings.read().theme) {   // the first time: the same colours as in the app
-      guestSettings.save({theme: look[1], dark: look[2] === '1'});
-      sessionStorage.setItem('newLook', '1');
-    }
-  }
-  return sessionStorage.getItem('fromApp') === '1';
-})();
-if (FROM_APP) document.documentElement.dataset.fromApp = '';
 
 if (GUEST) for (const part of ['code', 'menu']) if (guestSettings.read()[part]) document.documentElement.dataset[part] = guestSettings.read()[part];
 
@@ -50,8 +36,7 @@ const Share = {
         if (got.token) return got.token;
         error.hidden = false;
         error.textContent = got.error;
-      }], ...(FROM_APP ? [['Back to my projects', 'back']] : [])], 420);
-      if (token === 'back') { history.back(); return new Promise(() => {}); }
+      }]], 420);
       if (!token) continue;
       guestSettings.save({name: name.value});
       setToken(token);
@@ -59,90 +44,57 @@ const Share = {
     }
   },
 
-  /** In the own app: goes to the project that a friend shares, in the same window. */
-  async joinFriend() {
-    const field = (id, more) => el('input', {type: 'text', id, spellcheck: false, autocomplete: 'off', ...more});
-    const address = field('friend-address', {placeholder: '192.168.1.20:8765', value: sessionStorage.getItem('friend') || ''});
-    const code = field('friend-code', {maxLength: 6, className: 'code'}), name = field('friend-name', {maxLength: 20, value: sessionStorage.getItem('friend-name') || ''});
-    const error = el('p', {className: 'bad', hidden: true, role: 'alert'});
-    let busy = false;
-    const url = await dialog('Join a friend’s project', el('div', {},
-      el('p', {}, 'Your friend turns on View > Settings > Experimental > Share this project over Wi-Fi. Then the address and the code are on their screen. You both have to be on the same Wi-Fi.'),
-      el('div', {className: 'form'}, el('label', {htmlFor: 'friend-address'}, 'Address'), address, el('label', {htmlFor: 'friend-code'}, 'Code'), code, el('label', {htmlFor: 'friend-name'}, 'Your name'), name),
-      error, el('p', {className: 'hint'}, 'Your own project stays as it is. File > Leave this project brings you back to it.')), [['Join', async () => {
-      if (busy) return;
-      busy = true;
-      error.hidden = false;
-      error.className = '';
-      error.textContent = 'Connecting…';
-      try {
-        await settle();   // your own last change is saved first
-        const got = await api('join_friend', {address: address.value, name: name.value, code: code.value});
-        sessionStorage.setItem('friend', address.value);
-        sessionStorage.setItem('friend-name', name.value);
-        return got.url;
-      } catch (e) {
-        error.className = 'bad';
-        error.textContent = e.message;
-      } finally {
-        busy = false;
-      }
-    }], ['Cancel', null]], 460);
-    if (url) location.assign(url);
-  },
-
-  /** Back from the project of a friend to the own app. */
-  async leave() {
-    if (!FROM_APP) throw new Error('Close this page to leave the project.');
-    try {
-      await settle();
-    } catch (e) {
-      if (!await ask('Leave this project', e.message + ' Leave anyway?', 'Leave', 'Stay')) return;
-      fromBlocks.cancel();
-      S_.saved = cm.getValue();
-    }
-    history.back();
-  },
-
   joined: null, notes: 0,   // joined: while this app works on a copy of somebody else's project
 
-  /** Joins the project of somebody else with this app, so that the AIs, the terminal and the tests run on this computer. */
-  async joinDialog() {
+  /** Draws the tab to join the project of somebody else. This app then works in a copy, so that the AIs, the terminal and the tests run on this computer. */
+  drawJoin() {
+    const page = (...kids) => $('#view-join').replaceChildren(el('div', {className: 'sheet'}, el('h1', {}, 'Join a friend’s project'), ...kids));
     if (this.joined && !this.joined.ended) {
-      if (await ask('Join a project', `You are working in a copy of the project of ${this.joined.host}. Leave it? The copy on this computer stays open, but is no longer kept the same.`, 'Leave', 'Stay')) await api('leave');
-      return this.tick(true);
+      return page(el('p', {}, 'You are working in the project of ', el('b', {}, this.joined.host), '. Every change goes both ways at once.'),
+        el('button', {type: 'button', id: 'join-leave', onclick: () => guard(async () => {
+          if (!(await ask('Leave this project', `Leave the project of ${this.joined.host}? The copy on this computer stays open, but is no longer kept the same.`, 'Leave', 'Stay'))) return;
+          await settle();
+          await api('leave');
+          await this.tick(true);
+        })}, 'Leave this project…'));
     }
     const old = guestSettings.read();
     const address = el('input', {type: 'text', id: 'join-address', spellcheck: false, autocomplete: 'off', placeholder: '192.168.1.5:8765', value: old.address || ''});
     const code = el('input', {type: 'text', id: 'join-code', maxLength: 6, spellcheck: false, autocomplete: 'off', className: 'code'});
     const name = el('input', {type: 'text', id: 'join-name', maxLength: 20, value: old.name || '', autocomplete: 'off'});
-    const error = el('p', {className: 'bad', hidden: true, role: 'alert'});
-    const got = await dialog('Join with my own AI', el('div', {},
-      el('p', {}, 'The other person turns on View > Settings > Experimental > Share this project over Wi-Fi. The address and the code are then on their screen.'),
-      el('div', {className: 'form'}, el('label', {htmlFor: 'join-address'}, 'Address'), address, el('label', {htmlFor: 'join-code'}, 'Code'), code, el('label', {htmlFor: 'join-name'}, 'Your name'), name),
-      el('p', {className: 'hint'}, 'This computer gets a copy of their code, and every change goes both ways at once. Claude Code, Codex, Gemini, the terminal and the tests run on this computer, with your own login. '
-        + 'Their code also runs here when you run tests, and an AI reads it, so join only people you trust.'), error),
-    [['Join', async () => {
-      error.hidden = true;
+    const said = el('p', {role: 'alert', hidden: true});
+    const tell = (text, bad) => Object.assign(said, {hidden: !text, textContent: text, className: bad ? 'bad' : ''});
+    const go = el('button', {type: 'button', className: 'default', onclick: async () => {
+      if (go.disabled) return;
+      go.disabled = true;
+      tell('Connecting…');
       try {
+        Windows.check();
         await settle();
-        return await api('join_project', {address: address.value, code: code.value, name: name.value});
+        const got = await api('join_project', {address: address.value, code: code.value, name: name.value});
+        guestSettings.save({name: name.value, address: address.value.trim()});
+        this.notes = 0;
+        this.now = null;   // joining ends one's own sharing
+        code.value = '';
+        tell('');
+        await showProject(got);
       } catch (e) {
-        error.hidden = false;
-        error.textContent = e.message;
+        tell(e.message, true);
+      } finally {
+        go.disabled = false;
       }
-    }], ['Cancel', null]], 480);
-    if (!got) return;
-    guestSettings.save({name: name.value, address: address.value.trim()});
-    this.notes = 0;
-    this.now = null;   // joining ends one's own sharing
-    showProject(got);
+    }}, 'Join');
+    page(el('p', {}, 'You both have to be on the same Wi-Fi. Your friend opens the Settings tab, chooses Experimental, and turns on “Share this project over Wi-Fi”. The address and the code are then on their screen.'),
+      el('div', {className: 'form', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } }},
+        el('label', {htmlFor: 'join-address'}, 'Address'), address, el('label', {htmlFor: 'join-code'}, 'Code'), code, el('label', {htmlFor: 'join-name'}, 'Your name'), name, el('span', {}), el('div', {}, go)),
+      said, el('p', {className: 'hint'}, 'This computer gets a copy of their code, and every change goes both ways at once. Claude Code, Codex, Gemini, the terminal and the tests work right away: they run on this computer, with your own login. '
+        + 'Their code also runs here when you run tests, and an AI reads it, so join only people you trust.'));
   },
 
   /** A browser cannot start programs, so a guest needs the app for that. */
   aboutAi: () => dialog('AI on your computer', el('div', {},
     el('p', {}, 'This window shows the project on the computer of your friend, so it cannot start programs such as Claude Code here. FTC Blocks on this computer can, in a copy that stays the same as theirs, with your own login:'),
-    el('ol', {}, el('li', {}, 'Start FTC Blocks on this computer, or choose File > Leave this project if you are in it already.'), el('li', {}, 'Choose File > Join with my own AI.'),
+    el('ol', {}, el('li', {}, 'Start FTC Blocks on this computer.'), el('li', {}, 'Open the tab “Join a friend”.'),
       el('li', {}, 'Address: ', el('b', {className: 'share-url'}, location.host), '. The code is the one you used here.'), el('li', {}, 'Press AI, and choose Claude Code, Codex, Antigravity, Claude chat or Gemini.')),
     el('p', {className: 'hint'}, 'What the AI changes shows up for everybody. If somebody has the file open, they are asked first.')), [['OK', true]], 480),
 
@@ -160,7 +112,9 @@ const Share = {
       return;
     }
     if (this.lost) { this.lost = false; status('Connected again'); }
+    const was = this.joined;
     this.joined = got.joined || null;
+    if (!GUEST && (was?.host !== this.joined?.host || was?.ended !== this.joined?.ended) && !$('#view-join').hidden) this.drawJoin();
     this.on = !!(this.now || this.joined);
     this.draw(got.people);
     if (this.joined && this.joined.count > this.notes) {
@@ -264,7 +218,7 @@ const Share = {
       })});
       const name = el('input', {type: 'text', id: 'share-name', maxLength: 20, value: sharing?.name || this.name || '', placeholder: 'Host', disabled: this.on, oninput: () => { this.name = name.value; }});
       out.replaceChildren(el('div', {}, box, el('label', {htmlFor: 'set-share'}, 'Share this project over Wi-Fi')),
-        sharing ? el('div', {className: 'share-now'}, el('p', {}, 'On the other computer, on the same Wi-Fi, choose File > Join a friend’s project and type this address, or open it in a browser. With File > Join with my own AI, they work in a copy and use their own Claude Code:'),
+        sharing ? el('div', {className: 'share-now'}, el('p', {}, 'On the other computer, on the same Wi-Fi, open the tab “Join a friend” in FTC Blocks and type this address and code. Without FTC Blocks, open the address in a browser:'),
           ...(sharing.urls.length ? sharing.urls.map((u) => el('p', {}, el('b', {className: 'share-url'}, u))) : [el('p', {className: 'bad'}, 'This computer is not on a network.')]),
           el('p', {}, 'Code: ', el('b', {className: 'share-code'}, sharing.code)),
           el('div', {}, guests, el('label', {htmlFor: 'share-ai'}, 'Guests may use the AI chats with my account')),
