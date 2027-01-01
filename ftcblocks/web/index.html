@@ -19,10 +19,8 @@
   <li role="menuitem" tabindex="0" aria-haspopup="true">File
     <ul role="menu">
       <li role="menuitem"><button data-do="open">Open project… <span>Ctrl+O</span></button></li>
-      <li role="menuitem" class="host"><button data-do="newJava">New Java project (no robot)…</button></li>
-      <li role="menuitem" class="host"><button data-do="joinFriend">Join a friend’s project…</button></li>
-      <li role="menuitem" class="host"><button data-do="joinProject">Join with my own AI…</button></li>
-      <li role="menuitem" class="from-app"><button data-do="leaveFriend">Leave this project</button></li>
+      <li role="menuitem" class="host"><button data-do="newJava">New project (Java, no robot)…</button></li>
+      <li role="menuitem" class="host"><button data-do="join">Join a friend’s project…</button></li>
       <li role="menuitem"><button data-do="new">New Java file…</button></li>
       <li role="menuitem"><button data-do="newFolder">New folder…</button></li>
       <li role="menuitem" class="ftc"><button data-do="newConfig">New robot configuration…</button></li>
@@ -66,7 +64,7 @@
       <li role="menuitem"><button data-do="expand">Expand everything</button></li>
       <li role="menuitem"><button data-do="top">Go to the top</button></li>
       <li role="menuitem"><button data-do="dark">Dark mode <span id="dark-state"></span></button></li>
-      <li role="menuitem"><button data-do="settings">Settings… <span>Ctrl+,</span></button></li>
+      <li role="menuitem"><button data-do="settings">Settings <span>Ctrl+,</span></button></li>
     </ul>
   </li>
   <li role="menuitem" tabindex="0" aria-haspopup="true" class="host">Run
@@ -108,6 +106,8 @@
     <menu role="tablist" aria-label="Views">
       <button role="tab" id="tab-code" aria-controls="view-code" aria-selected="true">Code</button>
       <button role="tab" id="tab-config" class="ftc" aria-controls="view-config" aria-selected="false">Robot Configuration</button>
+      <button role="tab" id="tab-join" class="host" aria-controls="view-join" aria-selected="false">Join a friend</button>
+      <button role="tab" id="tab-settings" aria-controls="view-settings" aria-selected="false">Settings</button>
     </menu>
 
     <article role="tabpanel" id="view-code" aria-labelledby="tab-code">
@@ -123,6 +123,8 @@
     </article>
 
     <article role="tabpanel" id="view-config" aria-labelledby="tab-config" hidden></article>
+    <article role="tabpanel" id="view-join" aria-labelledby="tab-join" hidden></article>
+    <article role="tabpanel" id="view-settings" aria-labelledby="tab-settings" hidden></article>
   </section>
 
   <div id="ai-split" role="separator" aria-label="Resize the AI pane" hidden></div>
@@ -153,6 +155,7 @@
 <script src="vendor/xterm/addon-fit.js"></script>
 <script src="share.js"></script>
 <script src="ui.js"></script>
+<script src="windows.js"></script>
 <script src="blocks.js"></script>
 <script src="pick.js"></script>
 <script src="hardware.js"></script>

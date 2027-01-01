@@ -21,7 +21,7 @@ from .project import CUSTOM_FILE, HOME, TESTS_FILE, Project, ProjectError, custo
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32 * 1024 * 1024
-UNLOCKED = {"pick", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "join_friend", "hook", "log_poll", "join_project", "leave", "ask_ai", "answer_ask", "git", "git_do", "update"}   # these wait for something, so must not hold the lock
+UNLOCKED = {"pick", "on_top", "scan_configs", "ai_poll", "ai_connect", "term_poll", "term_write", "run_tests", "share", "hook", "log_poll", "join_project", "leave", "ask_ai", "answer_ask", "git", "git_do", "update"}   # these wait for something, so must not hold the lock
 
 PALETTES = ("tokyo", "catppuccin", "dracula", "monokai", "synthwave")   # themes whose colours can also be used for only the code or the block menu; see web/palettes.css
 DARK_THEMES = ("ps1", *PALETTES)   # always dark
@@ -45,6 +45,8 @@ class App:
         self.shared = None   # a share.Share while other people can join
         self.files = complete.Files()
         self.close = None    # set by __main__: ends the app
+        self.windows = "yes"   # whether the page can open windows: "" no, "top" also one that stays in front (see window.py)
+        self.on_top = None   # set by the native window: puts the lesson in front
         self.again = None    # the project to start again with
         self.git_lock = threading.Lock()
         self.joined = None   # a join.Joined while this is the copy of somebody else's project
@@ -135,8 +137,11 @@ class App:
         guest = getattr(CALLER, "person", None)
         return dict(project=self.project.info() if self.project else None, recent=[] if guest else self._recent(), home="" if guest else str(Path.home()),
                     guest=guest and guest["name"], sharing=self._sharing(),
-                    native=bool(self.pick_folder),
+                    native=bool(self.pick_folder), windows="" if guest else self.windows,
                     sizes=self.settings["sizes"], stay=self.settings["stay"], rules=self.settings["rules"], **self.api_blocks())
+
+    def api_on_top(self):
+        return dict(done=bool(self.on_top and self.on_top()))
 
     def api_new_java(self, folder, name):
         return self.api_open(Project.new_java(folder, name).root)
@@ -207,14 +212,6 @@ class App:
                             raise
                 self.shared = new
             return dict(sharing=self._sharing())
-
-    def api_join_friend(self, address, name, code):
-        """The page to go to, in the same window. The colours go along for the first visit."""
-        try:
-            at, token = share.join_friend(address, name, code)
-        except ValueError as e:
-            raise ProjectError(str(e)) from None
-        return dict(url=f"{at}/?app={self.settings['theme']}.{int(self.dark)}#{token}")
 
     def api_people(self, path=None):
         """Who is here and which file they have open. version: another one means that the page has to be loaded again."""

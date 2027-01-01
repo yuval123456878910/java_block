@@ -326,7 +326,7 @@ main { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
 .share-code { letter-spacing: .15em; }
 #share-form .row { align-items: center; gap: 8px; margin: 6px 0; }
 #join-code { text-transform: uppercase; letter-spacing: .2em; }
-html:not([data-from-app]) .from-app { display: none; }
+html[data-empty] #tab-config { display: none; }
 html[data-guest] :is(.host, [data-do=open], [data-do=findConfigs], [data-do=claudeCode], [data-do=codex], [data-do=agy]) { display: none; }
 
 .shade > .window > .title-bar { cursor: move; touch-action: none; user-select: none; }
@@ -397,6 +397,35 @@ html[data-regular] .ftc, html:not([data-regular]) .regular { display: none !impo
 li.CodeMirror-hint.CodeMirror-hint-active.suggestion { background: var(--pick); color: var(--pick-text); }
 
 /* the tutorial */
+/* tools next to the app: in a window of their own, or as a panel that does not block the page */
+body.own { overflow: hidden; }
+.shade.alone { padding: 0; background: none; display: block; }
+.shade.alone > .window { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+.shade.alone > .window > :is(.title-bar, .grip) { display: none; }
+.shade.alone > .window > .window-body { flex: 1; margin: 0; }
+.shade.panel { background: none; pointer-events: none; }
+.shade.panel > .window { pointer-events: auto; }
+.shade.alone > .window { background: var(--config); }
+.shade.alone > .window > :is(.window-body, .window-footer) { border: 0; box-shadow: none; border-radius: 0; }
+.shade.alone > .window > .window-footer { margin: 0; padding: 8px 10px; }
+.shade.alone .found { max-height: calc(100vh - 150px); height: calc(100vh - 150px); }
+.shade.alone .history > * { height: calc(100vh - 130px); }
+.shade.alone .mine { align-items: start; }
+.shade.alone .mine > .folders { height: calc(100vh - 90px); max-height: none; }
+/* pages such as Settings */
+:is(#view-join, #view-settings) { overflow: auto !important; background: var(--config); }
+.sheet { max-width: 680px; padding: 24px clamp(14px, 4vw, 40px) 40px; }
+.sheet h1 { font-size: 22px; font-weight: 400; color: var(--title); margin: 0 0 10px; }
+.sheet .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.sheet .head h1 { margin: 0; }
+.sheet [role=tablist] [aria-selected=true] { outline: 2px solid var(--pick-line); outline-offset: -1px; font-weight: 700; }
+.sheet [role=tabpanel] { border: 0; background: none; box-shadow: none; padding: 12px 0; margin: 0; }
+body.own #lesson { inset: 0; width: auto; }
+body.own #lesson > .window { display: flex; flex-direction: column; height: 100%; border-radius: 0; }
+body.own #lesson .window-body { flex: 1; min-height: 0; overflow: auto; }
+body.own #lesson .title-bar-controls { display: none; }
+#lesson .title-bar { cursor: move; touch-action: none; user-select: none; }
+body.own #lesson .title-bar { cursor: default; }
 #lesson { position: fixed; right: 18px; bottom: 44px; width: min(400px, calc(100vw - 36px)); z-index: 55; }
 #lesson .window { max-width: none; width: auto; margin: 0; }
 #lesson p { margin: 0 0 8px; }

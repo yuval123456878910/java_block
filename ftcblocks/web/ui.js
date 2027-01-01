@@ -76,12 +76,24 @@ function moveWindow(e) {
   bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = null; };
 }
 
-/** Opens a modal window. buttons: [[label, value | function]]. Resolves with the chosen value (null = closed). */
-function dialog(title, body, buttons = [['OK', true]], width = 440) {
+/**
+ * Opens a window. buttons: [[label, value | function]]. Resolves with the chosen value (null = closed).
+ * own: {name, height} for a tool, which gets a window of its own that does not block the app; with here: always a panel in this page; with fresh: instead of the one that is open.
+ */
+function dialog(title, body, buttons = [['OK', true]], width = 440, own = null) {
+  if (own?.fresh) Windows.open.get(own.name)?.close();
+  if (own && Windows.front(own.name)) return Promise.resolve(null);
   return new Promise((resolve) => {
-    const before = document.activeElement;
+    const w = own && !own.here ? Windows.make(own.name, title, width, own.height || 560) : null;
+    const around = own ? null : Windows.current(), place = w ? w.document.body : around ? around.w.document.body : $('#dialogs');
+    const before = place.ownerDocument.activeElement;
+    let open = true;
     const close = (value) => {
+      if (!open) return;
+      open = false;
       shade.remove();
+      around?.inside.delete(close);
+      if (own) Windows.forget(own.name);
       if (before && before.isConnected) before.focus({preventScroll: true});
       resolve(value);
     };
@@ -94,14 +106,14 @@ function dialog(title, body, buttons = [['OK', true]], width = 440) {
       el('button', {type: 'button', className: i === 0 ? 'default' : '', onclick: () => press(value)}, label));
     const id = 'dlg' + Math.random().toString(36).slice(2);
     // 7.css hides .window[role=dialog], so the role goes on the wrapper.
-    const shade = el('div', {className: 'shade', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': id, onkeydown: (e) => {
+    const shade = el('div', {className: 'shade' + (w ? ' alone' : own ? ' panel' : ''), role: 'dialog', 'aria-modal': String(!own), 'aria-labelledby': id, onkeydown: (e) => {
       e.stopPropagation();
       if (e.key === 'Escape') close(null);
       if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); foot[0].click(); }
-      if (e.key === 'Tab') {
+      if (e.key === 'Tab' && !own) {
         const f = [...shade.querySelectorAll('button,input,select,textarea')].filter((x) => x.offsetParent && !x.disabled);
         const edge = e.shiftKey ? f[0] : f[f.length - 1];
-        if (document.activeElement === edge) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+        if (place.ownerDocument.activeElement === edge) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
       }
     }},
     el('div', {className: 'window glass active', style: `--w:${width}px`},
@@ -111,7 +123,13 @@ function dialog(title, body, buttons = [['OK', true]], width = 440) {
       el('div', {className: 'window-body has-space'}, body),
       foot.length ? el('footer', {className: 'window-footer'}, foot) : null,
       el('div', {className: 'grip', title: 'Drag to resize', onpointerdown: resizeWindow})));
-    $('#dialogs').append(shade);
+    place.append(shade);
+    around?.inside.add(close);
+    if (own) Windows.keep(own.name, {w, shade, close: () => close(null)}, () => close(null));
+    if (own && !w) {
+      Windows.raise(shade);
+      shade.firstElementChild.addEventListener('pointerdown', () => Windows.raise(shade), true);
+    }
     (shade.querySelector('.window-body :is(input, textarea, select):not(:disabled)') || foot[0] || shade).focus();
   });
 }

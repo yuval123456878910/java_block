@@ -119,15 +119,31 @@ const Tutorial = {
   },
 
   start(n = 0) {
-    this.stop();
+    const again = !!this.box;
     this.lesson = n;
     this.steps = LESSONS[n].steps;
     this.at = 0;
     this.ready = false;
-    this.box = el('div', {id: 'lesson', role: 'dialog', 'aria-label': 'Lesson'});
-    document.body.append(this.box);
+    if (!again) {
+      this.card = el('div', {className: 'window active'});
+      this.box = el('div', {id: 'lesson', role: 'dialog', 'aria-label': 'Lesson'}, this.card);
+      document.body.append(this.box);
+      this.timer = setInterval(() => this.look(), 400);
+    }
     this.draw();
-    this.timer = setInterval(() => this.look(), 400);
+    if (!again) this.ownWindow();
+  },
+
+  /** In the Windows app, the lesson gets a window that stays on top of the blocks. Elsewhere it would end up behind them, so there it is a card in this page. */
+  async ownWindow() {
+    const box = this.box, w = S_.info?.windows === 'top' ? Windows.make('lesson', 'FTC Blocks lesson', 460, 340) : null;
+    if (!w) return;
+    w.document.body.append(box);
+    Windows.keep('lesson', {w, shade: box, close: () => this.stop()}, () => this.stop());
+    const got = await api('on_top').catch(() => null);
+    if (got?.done || this.box !== box) return;
+    document.body.append(box);
+    Windows.forget('lesson');
   },
 
   stop() {
@@ -135,9 +151,11 @@ const Tutorial = {
     this.point(null);
     this.box?.remove();
     this.box = null;
+    Windows.forget('lesson');
   },
 
   async practice() {
+    Windows.check();
     await settle();
     await showProject(await api('practice'));
   },
@@ -171,10 +189,10 @@ const Tutorial = {
     this.hint = el('p', {className: 'hint', role: 'status', hidden: true});
     this.done = el('p', {className: 'ok', role: 'status', hidden: true}, '✓ Done');
     this.next = el('button', {type: 'button', className: 'default', onclick: () => (last ? this.stop() : this.go(this.at + 1))}, last ? 'Finish' : s.done ? 'Skip' : 'Next');
-    this.box.replaceChildren(el('div', {className: 'window active'}, el('div', {className: 'title-bar'}, el('div', {className: 'title-bar-text'}, `${this.at + 1} of ${this.steps.length}: ${s.title}`),
+    this.card.replaceChildren(el('div', {className: 'title-bar', title: 'Drag to move', onpointerdown: moveWindow}, el('div', {className: 'title-bar-text'}, `${this.at + 1} of ${this.steps.length}: ${s.title}`),
       el('div', {className: 'title-bar-controls'}, el('button', {'aria-label': 'Close', type: 'button', onclick: () => this.stop()}))),
     el('div', {className: 'window-body has-space'}, el('p', {}, s.text), this.hint, this.done,
-      el('div', {className: 'row'}, last && LESSONS[this.lesson + 1] ? el('button', {type: 'button', onclick: () => this.start(this.lesson + 1)}, 'Next lesson') : '', s.act ? el('button', {type: 'button', onclick: () => guard(s.act[1])}, s.act[0]) : '', this.at ? el('button', {type: 'button', onclick: () => this.go(this.at - 1)}, 'Back') : '', this.next))));
+      el('div', {className: 'row'}, last && LESSONS[this.lesson + 1] ? el('button', {type: 'button', onclick: () => this.start(this.lesson + 1)}, 'Next lesson') : '', s.act ? el('button', {type: 'button', onclick: () => guard(s.act[1])}, s.act[0]) : '', this.at ? el('button', {type: 'button', onclick: () => this.go(this.at - 1)}, 'Back') : '', this.next)));
     this.look();
   },
 
@@ -188,7 +206,7 @@ const Tutorial = {
     const hint = !ready && s.almost?.() || '';
     if (this.hint.textContent !== hint) this.hint.textContent = hint;
     this.hint.hidden = !hint;
-    const target = !s.at || ready || $('.shade') ? null : typeof s.at === 'string' ? $(s.at) : [...document.querySelectorAll(s.at[0])].find((e) => e.textContent.trim() === s.at[1]);
+    const target = !s.at || ready || asking() ? null : typeof s.at === 'string' ? $(s.at) : [...document.querySelectorAll(s.at[0])].find((e) => e.textContent.trim() === s.at[1]);
     if (Array.isArray(s.at) && !target && !ready && this.shown !== s) showPalette(s.at[2] || 'ftc');   // once: after that, the user may look at another tab
     this.shown = s;
     this.point(target);

@@ -35,7 +35,7 @@ async function historyDialog(path) {
   };
   await load();
   const got = await dialog('Older versions', el('div', {}, el('div', {className: 'row'}, pick), about, el('div', {className: 'history'}, list, diff)),
-    [['Restore this version', () => (chosen ? {path: pick.value, id: chosen.id, time: chosen.time} : undefined)], ['Close', null]], 820);
+    [['Restore this version', () => (chosen ? {path: pick.value, id: chosen.id, time: chosen.time} : undefined)], ['Close', null]], 820, {name: 'history', height: 620, fresh: true});
   if (!got) return;
   S_.project = (await queue(() => api('restore', {path: got.path, id: got.id}))).project;
   Env.devices = S_.project.devices;
@@ -71,13 +71,14 @@ const Search = {text: '', exact: false};
 
 async function searchDialog() {
   needProject();
+  if (Windows.front('search')) return;
   await settle();
   const selected = cm.getSelection();
   const text = el('input', {type: 'text', spellcheck: false, 'aria-label': 'Text to find', value: selected && !selected.includes('\n') ? selected : Search.text});
   const exact = el('input', {type: 'checkbox', id: 'search-exact', checked: Search.exact});
   const list = el('div', {className: 'folders found has-scrollbar'}), count = el('p', {className: 'hint', role: 'status'});
-  let run = 0, shade;
-  const go = (f) => { shade.close(); guard(() => (f.path.endsWith('.xml') ? openConfig(f.path) : goToLine(f.path, f.line, f.col, f.size))); };
+  let run = 0;
+  const go = (f) => { const here = Windows.open.get('search'); if (!here?.w) here?.close(); guard(() => (f.path.endsWith('.xml') ? openConfig(f.path) : goToLine(f.path, f.line, f.col, f.size))); };
   const find = later(async () => {
     const mine = ++run;
     Object.assign(Search, {text: text.value, exact: exact.checked});
@@ -96,9 +97,7 @@ async function searchDialog() {
   text.oninput = exact.onchange = find;
   find();
   const open = dialog('Find in all files', el('div', {className: 'search'}, text, el('div', {}, exact, el('label', {htmlFor: 'search-exact'}, 'Capital letters count')), count, list),
-    [['Open the first', () => { const b = list.querySelector('.hit'); if (b) b.click(); }], ['Close', null]], 640);
-  const box = [...document.querySelectorAll('.shade')].pop();
-  shade = {close: () => box.querySelector('.title-bar-controls button').click()};
+    [['Open the first', () => { const b = list.querySelector('.hit'); if (b) b.click(); }], ['Close', null]], 640, {name: 'search', height: 600});
   text.select();
   await open;
 }

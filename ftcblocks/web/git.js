@@ -3,6 +3,7 @@
 
 async function gitDialog() {
   needProject();
+  if (Windows.front('git')) return;
   await settle();
   if (Cfg.path && Cfg.save.pending()) await Cfg.saveNow();
   const body = el('div', {id: 'git', onkeydown: (e) => {   // Enter presses the button that belongs to the field, instead of Close
@@ -21,6 +22,8 @@ async function gitDialog() {
     body.querySelectorAll('button, input').forEach((b) => { b.disabled = true; });
     tell(waiting);
     try {
+      await settle();
+      if (Cfg.path && Cfg.save.pending()) await Cfg.saveNow();
       const got = await api('git_do', {what, ...args});
       now = got.status;
       busy = false;
@@ -80,5 +83,14 @@ async function gitDialog() {
       now.log.length ? part('Last versions', el('div', {className: 'folders has-scrollbar log'}, now.log.map((l) => el('p', {}, el('b', {}, l.text), el('span', {className: 'hint'}, ` ${l.who}, ${l.when}`))))) : '');
   };
   draw();
-  await dialog('Git and GitHub', el('div', {}, body, said), [['Close', null]], 600);
+  // While somebody works in the app, the list of changes stays up to date. Not while this window is used, so that nothing moves under the mouse.
+  const timer = setInterval(async () => {
+    if (busy || body.ownerDocument.hasFocus() && body.contains(body.ownerDocument.activeElement)) return;
+    const got = await api('git').catch(() => null);
+    if (!got || busy || !body.isConnected || JSON.stringify(got) === JSON.stringify(now)) return;
+    now = got;
+    draw();
+  }, 4000);
+  await dialog('Git and GitHub', el('div', {}, body, said), [['Close', null]], 600, {name: 'git', height: 560});
+  clearInterval(timer);
 }
