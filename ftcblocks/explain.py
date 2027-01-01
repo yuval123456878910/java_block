@@ -150,6 +150,8 @@ BLOCKS = {
     "java_case": ("What to do when the switch has this value.", "switch (state) {\n    case IDLE:\n        arm.setPower(0);\n        break;\n}", "End it with “break”. Without it, the next case runs too. “default” is for all other values."),
     "java_arrow": ("What to do when the switch has this value. The short way to write a case, without “break”.", "switch (state) {\n    case IDLE -> arm.setPower(0);\n}", None),
     "java_try": ("Tries the blocks inside. If one fails with an error, “catch” runs instead of stopping the program.", "try {\n    count = Integer.parseInt(name);\n} catch (NumberFormatException e) {\n    count = 0;\n}", None),
+    "java_check": ("For a test function. If this is not true, the test fails and the app says what came out instead.", "assert add(2, 3) == 5;",
+                   "Right-click the function to run the test. On the robot this block does nothing."),
     "java_throw": ("Stops here with an error.", 'throw new IllegalStateException("The arm is not ready");', None),
     # ---- Loops
     "java_while": ("Repeats the blocks inside as long as the condition is true.", "while (opModeIsActive()) {\n    leftDrive.setPower(-gamepad1.left_stick_y);\n}", "On a robot, always have “OpMode is active?” in the condition. Then STOP ends the loop."),

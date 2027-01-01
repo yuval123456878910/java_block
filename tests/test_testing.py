@@ -238,3 +238,50 @@ def test_functions_that_only_do_something():
 def test_what_to_look_at_is_saved_only_if_there_is_something():
     old = t("Bot.ticks(double)", ["1"], "1")
     assert testing.clean([old, dict(old, result="speed"), dict(old, check="runs")]) == [old, dict(old, result="speed"), dict(old, check="runs")]
+
+
+SELF = """import com.qualcomm.robotcore.hardware.DcMotor;
+
+public class Bot {
+    private DcMotor left;
+    int add(int a, int b) { return a - b; }
+    double third() { return 0.1 + 0.2; }
+    String hi(String n) { return "שלום " + n; }
+    char letter() { return 'a'; }
+    void drive(double p) { left.setPower(p); }
+    void boom() { throw new IllegalArgumentException("no"); }
+
+    void good() {
+        assert add(5, 3) == 2;
+        assert (third() == 0.3) : "x";
+        assert hi("a") == "שלום a" && letter() == 'a';
+        assert letter() == 97;
+        assert hi("a") != null;
+    }
+    void wrong() { assert add(2, 3) == 5; }
+    void both() { assert add(2, 3) == add(5, 0) : "look \\"here\\""; }
+    void less() { assert add(5, 3) > 7; }
+    void plain() { assert hi("a").isEmpty(); }
+    void motor() { drive(0.5); assert left.getPower() == 0.5; }
+    void swallow() { try { assert false; } catch (Exception e) { } }
+    void empty() { add(1, 2); }
+    boolean yes() { return add(1, 1) == 0; }
+    boolean no() { return false; }
+    void stop() { boom(); assert true; }
+    void input(int a) { assert a == 1; }
+}
+"""
+SELVES = [("good()", "ok", "did 6 checks"), ("wrong()", "bad", "add(2, 3) has to be 5, but it is -1"), ("both()", "bad", 'but it is -1 and add(5, 0) is 5 (look "here")'),
+          ("less()", "bad", "add(5, 3) > 7 is not true: add(5, 3) is 2"), ("plain()", "bad", 'hi("a").isEmpty() is not true'), ("motor()", "ok", "1 check"),
+          ("swallow()", "bad", "false is not true"), ("empty()", "error", "checks nothing"), ("yes()", "ok", "returns true"), ("no()", "bad", "returns false"),
+          ("stop()", "bad", "IllegalArgumentException"), ("input(int)", "error", "has no inputs")]
+
+
+@needs_java
+def test_a_function_can_be_the_test():
+    found = {f["name"] for f in testing.functions(SELF) if f["checks"]}
+    assert found == {"good", "wrong", "both", "less", "plain", "motor", "swallow", "stop"}   # not input(): a test has no inputs
+    tests = [t("Bot." + f, ["1"] if "int" in f else [], check="test") for f, _, _ in SELVES]
+    assert testing.clean(tests) == tests
+    got = testing.run(tests, {"Bot.java": SELF})
+    assert not [(c, g) for c, g in zip(SELVES, got) if g["state"] != c[1] or c[2] not in g["got"] + g["message"]]

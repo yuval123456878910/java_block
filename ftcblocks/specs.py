@@ -248,6 +248,8 @@ _T = [
     ("rule_leave", "rules", "stmt", "return only if %COND", "if ($COND) return;", dict(COND="value=false"),
      "Leaves the function if the condition matches. Otherwise the next block runs."),
     # ---- Java templates
+    ("java_check", "methods", "stmt", "check that %COND", "assert $COND;", dict(COND="value=true"),
+     "For a test function: the test fails if this is not true. It does nothing on the robot. Right-click the function to run the test."),
     ("java_override", "methods", "anno", "Override", "@Override", {}, "The method below replaces one from the parent class."),
     ("java_break", "loops", "stmt", "break out of loop / switch", "break;", {}, ""),
     ("java_continue", "loops", "stmt", "continue with next loop", "continue;", {}, ""),
@@ -466,7 +468,7 @@ PALETTE = {
                "@e detection.ftcPose.bearing", "@e detection.ftcPose.yaw"],
     "structure": ["@m import com.qualcomm.robotcore.hardware.DcMotor;", "@m public class MyClass {\n}",
                   "@m public enum State {\n    IDLE, RUNNING;\n}", "@m @SuppressWarnings(\"unused\")", "@m static {\n}"],
-    "methods": ["@m public void myMethod() {\n}", "@m private double calculate(double x) {\n    return x;\n}",
+    "methods": ["@m public void myMethod() {\n}", "assert 1 + 1 == 2;", "@m private double calculate(double x) {\n    return x;\n}",
                 "@m public MyClass(HardwareMap hardwareMap) {\n}", "return;", "return 0;", "myMethod();", "@e calculate(1)",
                 "@e () -> 0", "@e () -> {\n}"],
     "variables": ["double power = 0;", "int count = 0;", "boolean isOpen = false;", "String name = \"\";",

@@ -4,6 +4,7 @@ A robot program does not run without the robot, but a function that only calcula
 from its own file, is copied into a small class of its own and called there. The user's files are never changed.
 """
 
+import json
 import os
 import re
 import shutil
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from .convert import parse
 
-CHECKS = ("is", "more", "less", "runs", "stops", "rule")   # rule: tries many inputs; none may break the ensure rule of the function or stop it
+CHECKS = ("is", "more", "less", "runs", "stops", "rule", "test")   # test: the function is a test itself, with “check that” blocks (assert). rule: tries many inputs; none may break the ensure rule of the function or stop it
 LIMIT = 2   # seconds for one test
 _WHOLE = {"int": "int", "long": "long", "short": "short", "byte": "byte", "Integer": "int", "Long": "long"}
 _REAL = {"double": "double", "float": "float", "Double": "double", "Float": "float"}
@@ -158,7 +159,7 @@ def _params(method):
 
 
 def functions(text):
-    """The functions that can be tested: [{id, name, type, params: [[type, name]], rule: the condition of its ensure or None}]"""
+    """The functions that can be tested: [{id, name, type, params: [[type, name]], rule: the condition of its ensure or None, checks: it is a test for others}]"""
     out = []
     for cls, node in _classes(parse(text).root_node):
         for m in _body(node).named_children:
@@ -169,23 +170,56 @@ def functions(text):
             if params is None or name in ("runOpMode", "main"):   # the whole program
                 continue
             out.append(dict(id=f"{cls}.{name}({', '.join(t for t, _ in params)})", name=name, type=kind, params=params,
-                            rule=(_RULE.search(_text(m)) or [None, None])[1]))
+                            rule=(_RULE.search(_text(m)) or [None, None])[1], checks=not params and _has(m, "assert_statement")))
     return out
 
 
 # ------------------------------------------------------------------ copying a function out of its file
 
+def _has(n, kind):
+    todo = [n]
+    while todo:
+        c = todo.pop()
+        if c.type == kind:
+            return True
+        todo += c.named_children
+    return False
+
+
+def _check(n):
+    """Java that does an assert in a test, and remembers what the two sides were."""
+    cond, *more = [c for c in n.named_children if "comment" not in c.type]
+    say = lambda c: json.dumps(re.sub(r"\s+", " ", _text(c)), ensure_ascii=False)
+    note = f"String.valueOf({_text(more[0])})" if more else "null"
+    return "{ " + " ".join(_checks(cond, say, note)) + " }"
+
+
+def _checks(cond, say, note):
+    while cond.type == "parenthesized_expression":
+        cond = next(c for c in cond.named_children if "comment" not in c.type)
+    op = _text(cond.child_by_field_name("operator")) if cond.type == "binary_expression" else ""
+    a, b = cond.child_by_field_name("left"), cond.child_by_field_name("right")
+    if op == "&&":   # so that the message says which one is wrong
+        return _checks(a, say, note) + _checks(b, say, note)
+    if op in ("==", "!=", "<", ">", "<=", ">="):
+        return [f'Main__.that({say(a)}, "{op}", {say(b)}, {_text(a)}, {_text(b)}, {note});']
+    return [f"Main__.that({say(cond)}, {_text(cond)}, {note});"]
+
+
 def _without_annotations(n):
+    """The Java without annotations, and with every assert ready for a test."""
     raw, out, at = n.text, b"", 0
     todo, cut = [n], []
     while todo:
         c = todo.pop()
         if c.type in ("annotation", "marker_annotation"):
-            cut.append((c.start_byte - n.start_byte, c.end_byte - n.start_byte))
+            cut.append((c.start_byte - n.start_byte, c.end_byte - n.start_byte, ""))
+        elif c.type == "assert_statement":
+            cut.append((c.start_byte - n.start_byte, c.end_byte - n.start_byte, _check(c)))
         else:
             todo += c.children
-    for s, e in sorted(cut):
-        out += raw[at:s]
+    for s, e, new in sorted(cut):
+        out += raw[at:s] + new.encode()
         at = e
     return (out + raw[at:]).decode()
 
@@ -384,6 +418,26 @@ public class Main__ {
         }
         return a.equals(b);
     }
+    /** A check in a test function was not right. */
+    static class Wrong extends RuntimeException { Wrong(String s) { super(s); } }
+    static volatile String wrong;   // also if the function catches the exception
+    static volatile int checks;
+
+    static void that(String a, String op, String b, Object x, Object y, String note) {
+        if (x instanceof Character && y instanceof Number) x = (int) (Character) x;
+        if (y instanceof Character && x instanceof Number) y = (int) (Character) y;
+        boolean ok = op.equals("==") ? same(x, y) : op.equals("!=") ? !same(x, y)
+            : op.equals("<") ? num(x) < num(y) : op.equals(">") ? num(x) > num(y) : op.equals("<=") ? num(x) <= num(y) || same(x, y) : num(x) >= num(y) || same(x, y);
+        String right = b.equals(show(y)) ? "" : " and " + b + " is " + show(y);
+        judge(ok, (op.equals("==") ? a + " has to be " + b + ", but it is " + show(x) : a + " " + op + " " + b + " is not true: " + a + " is " + show(x)) + right, note);
+    }
+    static void that(String a, boolean ok, String note) { judge(ok, a + " is not true", note); }
+    static void judge(boolean ok, String text, String note) {
+        checks++;
+        if (ok) return;
+        if (wrong == null) wrong = text + (note == null ? "" : " (" + note + ")");
+        throw new Wrong(wrong);
+    }
     static String clean(String s) {
         StringBuilder out = new StringBuilder();
         for (char c : s.toCharArray()) out.append(c < 32 || c > 126 || c == '\\\\' ? String.format("\\\\u%04x", (int) c) : String.valueOf(c));
@@ -396,8 +450,14 @@ public class Main__ {
         } catch (StackOverflowError e) {
             return new String[] {check.equals("stops") ? "ok" : "bad", "stops", "the function calls itself without an end"};
         } catch (Exception e) {
+            if (wrong != null && !check.equals("stops")) return new String[] {"bad", "wrong", wrong};
             String m = e instanceof IllegalStateException && e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
             return new String[] {check.equals("stops") ? "ok" : "bad", "stops", m};
+        }
+        if (wrong != null && !check.equals("stops")) return new String[] {"bad", "wrong", wrong};
+        if (check.equals("test")) {
+            if (got instanceof Boolean) return new String[] {(Boolean) got ? "ok" : "bad", "returns", show(got)};
+            return checks > 0 ? new String[] {"ok", "checked", String.valueOf(checks)} : new String[] {"error", "", "nocheck"};
         }
         if (check.equals("runs")) return new String[] {"ok", got == null ? "runs" : "returns", got == null ? "" : show(got)};
         if (check.equals("stops")) return new String[] {"bad", "returns", show(got)};
@@ -413,6 +473,8 @@ public class Main__ {
             ExecutorService one = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; });
             String[] res;
             now = "";
+            wrong = null;
+            checks = 0;
             try {
                 res = one.submit(() -> {
                     try {
@@ -447,7 +509,7 @@ def _case(i, code, test):
     return ("\n".join(imports) + f"\n\npublic class Case{i} implements Main__.Case {{\n    @SuppressWarnings(\"all\") static class Code__ {{\n{members}\n"
             f"        Object run__() throws Throwable {{\n/*first*/ {first}{';' if first and first[-1] not in ';}' else ''}\n/*args*/\n{put}\n/*end*/\n"
             f"{end}        }}\n"
-            f"        Object want__() {{\n/*want*/ {kind} w__ = {want if test['check'] not in ('stops', 'runs') else '0'};\n        return w__;\n        }}\n    }}\n"
+            f"        Object want__() {{\n/*want*/ {kind} w__ = {want if test['check'] not in ('stops', 'runs', 'test') else '0'};\n        return w__;\n        }}\n    }}\n"
             f"    public Object got() throws Throwable {{ return new Code__().run__(); }}\n"
             f"    public Object want() {{ return new Code__().want__(); }}\n}}\n")
 
@@ -543,11 +605,13 @@ def run(tests, sources, java=None):
             problem = "This function is not in the file any more."
         elif t["check"] not in CHECKS:
             problem = "Unknown kind of check."
+        elif t["check"] == "test" and code[2]["params"]:
+            problem = "A test function has no inputs. Call the other function in it with the numbers you want, such as: check that add(2, 3) == 5."
         elif len(t.get("args", [])) != len(code[2]["params"]) or t["check"] != "rule" and any(not a.strip() for a in t["args"]):
             problem = "Fill in every input."
         elif t["check"] in ("is", "more", "less") and code[2]["type"] == "void" and not (t.get("result") or "").strip():
             problem = "This function gives no answer. Fill in what to look at after it, such as a variable or leftDrive.getPower()."
-        elif t["check"] not in ("runs", "stops", "rule") and not (t.get("want") or "").strip():
+        elif t["check"] not in ("runs", "stops", "rule", "test") and not (t.get("want") or "").strip():
             problem = "Fill in the expected result."
         elif t["check"] in ("more", "less") and not (t.get("result") or "").strip() and code[2]["type"] not in ("int", "double", "float", "long", "short", "byte", "Integer", "Double", "Float", "Long"):
             problem = "“is more than” and “is less than” need a function that returns a number."
@@ -594,8 +658,8 @@ def run(tests, sources, java=None):
                 for m in re.finditer(r"^@@(\d+)\t(\w+)\t(\w*)\t(.*)$", text, re.M):
                     said = re.sub(r"\\u([0-9a-f]{4})", lambda x: chr(int(x[1], 16)), m[4])
                     got = {"never": "does not come to an end" + f" with {said}" * bool(said), "breaks": f"stops {said}",
-                           "keeps": f"{'keeps its rule' if rules.get(int(m[1])) else 'does not stop'} for {said} input{'s' * (said != '1')}", "returns": f"{'gives' if (tests[int(m[1])].get('result') or '').strip() else 'returns'} {said}", "runs": "works without an error", "stops": f"stops: {said}"}.get(m[3], "")
-                    out[int(m[1])] = dict(state=m[2], got=got, message="" if got else said)
+                           "keeps": f"{'keeps its rule' if rules.get(int(m[1])) else 'does not stop'} for {said} input{'s' * (said != '1')}", "returns": f"{'gives' if (tests[int(m[1])].get('result') or '').strip() else 'returns'} {said}", "runs": "works without an error", "wrong": f"found a mistake: {said}", "checked": f"did {said} check{'s' * (said != '1')}", "stops": f"stops: {said}"}.get(m[3], "")
+                    out[int(m[1])] = dict(state=m[2], got=got, message="" if got else "This test function checks nothing. Put a “check that” block in it." if said == "nocheck" else said)
                     todo.remove(int(m[1]))
                     done += 1
                 if not done:   # the function ended the whole program, for example with System.exit

@@ -69,6 +69,9 @@ browser instead. `--browser` does the same anywhere.
   or the range you write, such as `0 to 10`, and the gamepad parts it uses) and shows one that breaks the rule, such as `a = 5`.
   A function that only does something can be tested too: say what to **look at** after it, such as a variable or `leftDrive.getPower()`, or only that it works without an error.
   Motors and servos remember what was set in a test, but nothing moves.
+- **Test functions made of blocks:** right-click a function and choose **Write a test function for …**. You get a function such as `testAdd` with a **check that** block
+  (Java tab, Methods), such as *check that add(2, 3) == 5*. Right-click it and choose **Run the test**. Every function without inputs that has a **check that** block is a test.
+  In Java it is `assert`, which does nothing on the robot.
 - **Functions apart from the class:** drag a function out of its class, or choose **View > Move functions out of the class**, and put it anywhere. A marker with an arrow
   keeps its place in the class, so the Java stays the same. Right-click the function or its marker to put it back. Where the functions lie is remembered on your computer.
 - **Explain this block:** right-click a block, also in the block menu, or select it and press `F1`. It says in simple words what the block does, what
