@@ -181,3 +181,21 @@ def test_older_versions_after_folders_change(demo):
     assert (demo / path).read_text() == text
     new = app.api_rename_folder(path.rsplit("/", 1)[0], "robot")["moved"][path]
     assert app.api_versions(path)["versions"] and (demo / new).exists()
+
+
+def test_places_of_functions_follow_the_file(demo):
+    """Where functions lie that were moved out of their class."""
+    app = App()
+    app.api_open(str(demo))
+    path = app.api_create("class", "Arm", "org.firstinspires.ftc.teamcode")["path"]
+    place = [dict(key="/up/Arm", n=0, of=1, x=400, y=-20)]
+    app.api_apart(path, place)
+    assert app.api_read(path)["apart"] == place and app.api_read(TELEOP)["apart"] == []
+    new = app.api_move_file(path, "org.firstinspires.ftc.teamcode.parts")["moved"][path]
+    again = App()
+    again.api_open(str(demo))
+    assert again.api_read(new)["apart"] == place
+    again.api_apart(new, [])
+    assert again.api_read(new)["apart"] == []
+    with pytest.raises((KeyError, ValueError)):
+        again.api_apart(new, [dict(key="x", n="no", of=1, x=1, y=1)])

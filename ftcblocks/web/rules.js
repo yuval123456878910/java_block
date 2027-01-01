@@ -51,7 +51,7 @@ const Rules = {
 
   around(b) {
     const out = [];
-    for (let p = b.getSurroundParent(); p; p = p.getSurroundParent()) out.push(p);
+    for (let p = holder(b); p; p = holder(p)) out.push(p);
     return out;
   },
 
@@ -69,7 +69,7 @@ const Rules = {
       const problem = Rules.placeProblem(x, [...within, ...outer]);
       if (problem) return false;
       return !(Rules.of(x).once && outer.at(-1)?.type === 'java_file'
-        && ws.getAllBlocks(false).some((o) => o !== x && !o.isInsertionMarker() && o.type === x.type && o.getRootBlock().type === 'java_file' && !guest.getDescendants(false).includes(o)));
+        && ws.getAllBlocks(false).some((o) => o !== x && !o.isInsertionMarker() && o.type === x.type && inFile(o) && !guest.getDescendants(false).includes(o)));
     });
   },
 
@@ -170,7 +170,7 @@ const Rules = {
     if (!['java_call', 'java_call_stmt'].includes(b.type) || b.getInput('OBJ')) return null;
     const args = b.inputList.filter((i) => /^ARG\d+$/.test(i.name)), name = b.getFieldValue('NAME');
     const params = (m) => (m.getFieldValue('PARAMS').trim() ? m.getFieldValue('PARAMS').split(',') : []);
-    const fits = ws.getBlocksByType('java_method').filter((m) => m.getRootBlock().type === 'java_file' && m.getFieldValue('NAME') === name && params(m).length === args.length);
+    const fits = ws.getBlocksByType('java_method').filter((m) => inFile(m) && m.getFieldValue('NAME') === name && params(m).length === args.length);
     const check = fits.length === 1 && Rules.ensureOf(fits[0]);
     if (!check || Rules.ensureProblem(check)) return null;
     const vars = {};
@@ -239,7 +239,7 @@ const Rules = {
     const all = new Map(), once = new Set();
     if (!Rules.on) return all;
     for (const b of ws.getAllBlocks(true)) {
-      if ((!Object.keys(Rules.of(b)).length && !b.type.startsWith('rule_') && !['java_return', 'java_call', 'java_call_stmt'].includes(b.type)) || b.isInsertionMarker() || b.getRootBlock().type !== 'java_file') continue;
+      if ((!Object.keys(Rules.of(b)).length && !b.type.startsWith('rule_') && !['java_return', 'java_call', 'java_call_stmt'].includes(b.type)) || b.isInsertionMarker() || !inFile(b)) continue;
       const found = Rules.problems(b);
       if (Rules.of(b).once && once.has(b.type)) found.push('This block may be in a file only once.');
       once.add(b.type);

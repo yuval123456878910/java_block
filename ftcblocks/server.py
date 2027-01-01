@@ -358,6 +358,43 @@ class App:
                     x["working"].update([new] if new else [])
         self._save_marks()
 
+        def follow(mine):
+            had = {old: mine.pop(old) for old in moved if old in mine}
+            mine.update({moved[old]: places for old, places in had.items() if moved[old]})
+        self._save_apart(follow)
+
+    # ---- functions that were moved out of their class: where they lie. Only for the person at this computer, so not in the project
+
+    def _apart(self):
+        try:
+            got = json.loads((HOME / "apart.json").read_text("utf-8"))
+            return {k: v for k, v in got.items() if isinstance(v, dict)}
+        except (OSError, ValueError, AttributeError):
+            return {}
+
+    def _save_apart(self, change):
+        """change: gets {path: places} of this project, and changes it."""
+        every, root = self._apart(), str(self.project.root)
+        mine = every.pop(root, {})
+        before = json.dumps(mine)
+        change(mine)
+        if json.dumps(mine) == before:
+            return
+        every = dict([*every.items()][-40:])   # the projects that were used last
+        if mine:
+            every[root] = mine
+        try:
+            HOME.mkdir(parents=True, exist_ok=True)
+            write_atomic(HOME / "apart.json", json.dumps(every).encode())
+        except OSError:
+            pass   # they are only not remembered
+
+    def api_apart(self, path, places):
+        self._need()
+        places = [dict(key=str(p["key"]), **{k: int(p[k]) for k in ("n", "of", "x", "y")}) for p in places[:2000]]
+        self._save_apart(lambda mine: mine.update({path: places}) if places else mine.pop(path, None))
+        return {}
+
     def _followed(self, path):
         """Where a file is now that was renamed or moved, or None."""
         seen = set()
@@ -699,7 +736,7 @@ class App:
         if not self.asks.on(path):
             p = self.project
             p.known[path] = st
-        return dict(text=text, stamp=st, hardware=self.project.hardware(), **self.api_parse(text))
+        return dict(text=text, stamp=st, hardware=self.project.hardware(), apart=[] if getattr(CALLER, "person", None) else self._apart().get(str(self.project.root), {}).get(path, []), **self.api_parse(text))
 
     def api_parse(self, text):
         block, errors = convert.java_to_blocks(text, self.registry)

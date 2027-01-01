@@ -128,6 +128,7 @@ let addImports = false;
 const fromBlocks = later(async () => {
   const root = rootBlock(), seq = ++S_.seq;
   if (!root) return;
+  if (Apart.pulled && ws.isDragging()) return fromBlocks();   // a function on its way out of its class is still part of it
   if (addImports && !ws.isDragging() && Hw.declare()) return;   // fires a change, which brings us back here
   const state = blockState(false);
   S_.work++;
@@ -168,6 +169,7 @@ function onBlocks(e) {
   if (e.type === Blockly.Events.SELECTED && e.newElementId) S_.selected = e.newElementId;   // opening a menu clears the selection
   if (S_.loading || e.isUiEvent || !S_.path || e.type === Blockly.Events.FINISHED_LOADING) return;
   if (e.type === Blockly.Events.BLOCK_CHANGE && ['collapsed', 'inline', 'disabled'].includes(e.element)) return;
+  Apart.onChange(e);
   addImports = e.recordUndo;   // replayed by undo: leave the imports alone
   S_.group = e.group;
   Hw.onChange(e);
@@ -209,39 +211,45 @@ const fromText = later(async () => {
   }
 }, 250);
 
-const blockState = (saveIds) => unnest(Blockly.serialization.blocks.save(rootBlock(), {addCoordinates: false, saveIds}));
+const blockState = (saveIds) => Apart.whole(saveIds);
 
 /** Brings the blocks in line with newly parsed Java, keeping folds, scrolling and loose blocks. */
 function updateBlocks(root) {
   if (!rootBlock()) return showBlocks(root, true);
   S_.loading = true;
   Blockly.Events.disable();
+  const places = Apart.places();
   let done = false;
   try {
+    for (const b of Apart.functions()) Apart.back(b);   // so that the blocks are in the order of the Java
     patch(ws, blockState(true), root);
     done = look(blockState(false)) === look(root);
+    Apart.restore(places);
   } catch (e) {
     console.warn('Could not update in place, redrawing.', e);
   } finally {
     Blockly.Events.enable();
     S_.loading = false;
   }
-  if (!done) return showBlocks(root, true);
+  if (!done) return showBlocks(root, true, places);
   ws.clearUndo();
+  Apart.redraw();
+  Apart.store();
   checkBlocks();
 }
 
 /** Names the methods and classes that are folded, to fold them again after a reload. */
 function foldKey(b) {
   const parts = [];
-  for (let p = b; p; p = p.getSurroundParent()) parts.push(p.type + ':' + (p.getFieldValue('NAME') || ''));
+  for (let p = b; p; p = holder(p)) parts.push(p.type + ':' + (p.getFieldValue('NAME') || ''));
   return parts.join('/');
 }
 
-function showBlocks(root, keepView) {
+/** places: of the functions that were moved out of their class */
+function showBlocks(root, keepView, places = Apart.places()) {
   const m = ws.getMetrics();
   const folded = keepView ? new Set(ws.getAllBlocks(false).filter((b) => b.isCollapsed()).map(foldKey)) : new Set();
-  const loose = keepView ? ws.getTopBlocks(true).filter((b) => b.type !== 'java_file')
+  const loose = keepView ? ws.getTopBlocks(true).filter((b) => b.type !== 'java_file' && !Apart.marker(b))
     .map((b) => Blockly.serialization.blocks.save(b, {addCoordinates: true})) : [];
   const at = {x: ws.scrollX, y: ws.scrollY};
   S_.loading = true;
@@ -249,6 +257,7 @@ function showBlocks(root, keepView) {
   try {
     ws.clear();
     Blockly.serialization.workspaces.load({blocks: {languageVersion: 0, blocks: [{...nest(root), x: 20, y: 20}, ...loose]}}, ws, {recordUndo: false});
+    Apart.restore(places);
     if (folded.size) for (const b of ws.getAllBlocks(false)) if (folded.has(foldKey(b))) b.setCollapsed(true);
   } finally {
     Blockly.Events.enable();
@@ -258,6 +267,8 @@ function showBlocks(root, keepView) {
   if (keepView && m.contentHeight) ws.scroll(at.x, at.y);
   else goTop();
   checkBlocks();
+  Apart.redraw();
+  Apart.store();
 }
 
 const goTop = () => ws.scroll(0, 0);   // the file block sits at (20, 20)
@@ -383,6 +394,7 @@ async function loadFile(path, keepView) {
 function takeFile(path, got, keepView) {
   fromBlocks.cancel(); fromText.cancel(); save.cancel();
   S_.seq++;
+  const places = Apart.load(path, got);
   Object.assign(S_, {path, stamp: got.stamp, saved: got.text, asked: null});
   Env.hardware = got.hardware;
   $('#welcome').hidden = true;
@@ -392,7 +404,7 @@ function takeFile(path, got, keepView) {
   });
   cm.refresh();
   Blockly.svgResize(ws);
-  if (got.block) (keepView ? updateBlocks(got.block) : showBlocks(got.block, false));
+  if (got.block) (keepView ? updateBlocks(got.block) : showBlocks(got.block, false, places));
   else if (!keepView) { S_.loading = true; ws.clear(); ws.clearUndo(); setTimeout(() => { S_.loading = false; }); }
   Hw.touched = new Set(ws.getAllBlocks(false).filter((b) => b.type === 'ftc_hw_set').map((b) => b.id));   // declared with the next change, if need be
   showErrors(got.errors, !got.block);
@@ -862,6 +874,8 @@ const COMMANDS = {
   collapse: () => { ws.getAllBlocks(false).filter((b) => FOLDABLE.includes(b.type)).forEach((b) => b.setCollapsed(true)); goTop(); },
   expand: () => ws.getAllBlocks(false).forEach((b) => b.isCollapsed() && b.setCollapsed(false)),
   top: goTop,
+  functionsOut: () => { if (!rootBlock()) throw new Error('Open a Java file first.'); showView('code'); Apart.allOut(); },
+  functionsBack: () => { if (!rootBlock()) throw new Error('Open a Java file first.'); showView('code'); Apart.allBack(); },
   settings: () => showView('settings'),
   dark: async () => {
     if (theme().dark) return status('This theme is always dark');
@@ -904,6 +918,7 @@ const COMMANDS = {
     el('p', {}, 'Blocks and Java are two views of the same file. Change either one and the other follows; the file is saved as you go, so Android Studio always has your latest code.'),
     el('p', {}, 'Untouched code keeps its exact formatting and comments. Java that has no block of its own appears as a grey “Java” block you can click to edit.'),
     el('p', {}, 'Right-click a block to add a comment, duplicate it or fold it. Loose blocks that are not inside the file block are not part of your code.'),
+    el('p', {}, 'Is the program one long stack? Drag a function out of its class, or choose View > Move functions out. It stays part of the class, and you can put it anywhere.'),
     el('p', {}, 'Older versions of your files are kept. File > Older versions shows them and brings them back, also deleted files.'),
     el('p', {}, 'New here? Help > Tutorials shows step by step how to make your first programs. Right-click a block and choose “Explain this block” to read what it does.')), [['OK', true]], 520, {name: 'help', height: 380}),
 };
@@ -983,6 +998,7 @@ function setUp() {
   setUpZoom();
   BlockMenu.setUp();
   Rules.setUp();
+  Apart.setUp();
   cm.getInputField().setAttribute('aria-label', 'Java code');
   cm.on('change', (_, change) => {
     if (change.origin === 'blocks' || change.origin === 'setValue' || !S_.path) return;

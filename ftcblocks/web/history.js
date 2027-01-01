@@ -60,6 +60,7 @@ function showBlockAt(way) {
   for (const [input, n] of way || []) {
     b = b?.getInputTargetBlock(input);
     for (let i = 0; b && i < n; i++) b = b.getNextBlock();
+    if (b?.type === AWAY) b = Apart.of(b);
   }
   if (!b) return;
   for (let p = b; p; p = p.getParent()) if (p.isCollapsed()) p.setCollapsed(false);

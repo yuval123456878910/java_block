@@ -1,21 +1,23 @@
 'use strict';
 // "Tests": say what a function has to answer, and let real Java on this computer check it.
 
-const TEST_CHECKS = [['is', 'returns'], ['more', 'returns more than'], ['less', 'returns less than'], ['stops', 'stops with an error'], ['rule', 'keeps its rule for many inputs']];
+const TEST_CHECKS = [['is', 'gives'], ['more', 'gives more than'], ['less', 'gives less than'], ['runs', 'works without an error'], ['stops', 'stops with an error'], ['rule', 'keeps its rule for many inputs']];
 
 /** The window with the tests of the open file. fresh: the name of a function to make a new test for; rule: show the test of its rule. */
 async function testsDialog(fresh, rule) {
   if (Windows.front('tests')) return;
   await settle();
   const path = S_.path, text = cm.getValue(), got = await api('tests', {path, text});
-  const all = got.tests, fns = got.functions, byId = Object.fromEntries(fns.map((f) => [f.id, f])), results = new Map();
+  const all = got.tests, fns = got.functions, byId = {}, results = new Map();
+  const index = () => { Object.keys(byId).forEach((k) => delete byId[k]); fns.forEach((f) => { byId[f.id] = f; }); };
+  index();
   const mine = () => all.filter((t) => t.file === path);
-  const many = new Set(fns.map((f) => f.id.slice(0, f.id.indexOf('(')).split('.').slice(0, -1).join('.'))).size > 1;
-  const nameOf = (f) => `${many ? f.id.slice(0, f.id.indexOf('(')) : f.name}(${f.params.map((p) => p.join(' ')).join(', ')})`;
+  const many = () => new Set(fns.map((f) => f.id.slice(0, f.id.indexOf('(')).split('.').slice(0, -1).join('.'))).size > 1;
+  const nameOf = (f) => `${many() ? f.id.slice(0, f.id.indexOf('(')) : f.name}(${f.params.map((p) => p.join(' ')).join(', ')})`;
   const ruleOf = (t) => byId[t.function]?.rule?.replace(/\breturned\b/g, '<return>');
-  const short = (t) => (t.check === 'rule' ? `${t.function.slice(0, t.function.indexOf('(')).split('.').pop()}(${t.args.map((a) => a || '…').join(', ')}): ${ruleOf(t) || 'does not stop'}` : `${t.function.slice(0, t.function.indexOf('(')).split('.').pop()}(${t.args.join(', ')}) ${{is: '=', more: '>', less: '<', stops: 'stops'}[t.check]}${t.check === 'stops' ? '' : ' ' + (t.want || '?')}`);
+  const short = (t) => (t.check === 'rule' ? `${t.function.slice(0, t.function.indexOf('(')).split('.').pop()}(${t.args.map((a) => a || '…').join(', ')}): ${ruleOf(t) || 'does not stop'}` : `${t.function.slice(0, t.function.indexOf('(')).split('.').pop()}(${t.args.join(', ')}) ${t.result && t.want ? `→ ${t.result} ` : ''}${{is: '=', more: '>', less: '<', runs: 'works', stops: 'stops'}[t.check]}${['runs', 'stops'].includes(t.check) ? '' : ' ' + (t.want || '?')}`);
   const start = {int: '0', long: '0', double: '0', float: '0', short: '0', byte: '0', boolean: 'true', String: '""'};
-  const blank = (f) => ({file: path, function: f.id, args: f.params.map(([type]) => start[type] || 'null'), first: '', check: 'is', want: ''});
+  const blank = (f) => ({file: path, function: f.id, args: f.params.map(([type]) => start[type] || 'null'), first: '', check: f.type === 'void' ? 'runs' : 'is', want: ''});
   const list = el('div', {className: 'folders has-scrollbar'}), form = el('div', {className: 'form'}), sum = el('p', {id: 'tests-sum', role: 'status'});
   let at = mine()[0], busy = false;
   // A function with an ensure block has a test already: its rule.
@@ -26,24 +28,47 @@ async function testsDialog(fresh, rule) {
   const forNew = !ruled && fresh && fns.find((f) => f.name === fresh);
   if (forNew) { at = blank(forNew); all.push(at); }
 
+  /** The functions may have changed since this window was opened. */
+  const lookAgain = async () => {
+    if (S_.path !== path) return;
+    await settle();
+    fns.splice(0, fns.length, ...(await api('tests', {path, text: cm.getValue()})).functions);
+    index();
+  };
+  const newTest = async () => {
+    await lookAgain();
+    if (fns.length) { at = blank(byId[at?.function] || fns[0]); all.push(at); }
+    draw();
+  };
+  const makeFunction = async () => {
+    if (S_.path !== path) throw new Error(`Open ${path.split('/').pop()} again first.`);
+    const {home} = insertPlaces(), java = 'private double myFunction(double x) {\n    return x * 2;\n}';
+    if (!home) throw new Error('This file has no class to put a function in.');
+    putBlocks(await api('typed', {java}), null, home);
+    fromBlocks();   // now, because Blockly waits with telling about it while its window is in the background
+    await newTest();
+    status('Change the blocks of myFunction to what you need, and say in the test what it has to give.');
+  };
+
   const drawList = () => list.replaceChildren(
     ...mine().map((t) => {
       const r = results.get(t);
       return el('button', {type: 'button', 'aria-current': String(t === at), onclick: () => { at = t; draw(); }},
         el('span', {className: 'mark ' + (r?.state || ''), 'aria-label': {ok: 'passed', bad: 'failed', error: 'could not run'}[r?.state] || 'not run yet'}, {ok: '✓', bad: '✗', error: '!'}[r?.state] || '·'), short(t));
     }),
-    el('button', {type: 'button', disabled: !fns.length, onclick: () => { at = blank(byId[at?.function] || fns[0]); all.push(at); draw(); }}, '+ New test'));
+    el('button', {type: 'button', onclick: () => guard(newTest)}, '+ New test'));
 
   const draw = () => {
     drawList();
     if (!fns.length && !at) {
-      return form.replaceChildren(el('p', {className: 'wide'}, 'This file has no function that returns something. A test calls a function and compares its answer, for example a function that works out the power for a distance.'));
+      return form.replaceChildren(el('div', {className: 'wide'}, el('p', {}, 'This file has no function of its own yet. A test calls a function and looks at what it did, so first you need one.'),
+        el('button', {type: 'button', onclick: () => guard(makeFunction)}, 'Make a function with blocks')));
     }
     if (!at) return form.replaceChildren(el('p', {className: 'wide'}, 'Choose “New test” to say what a function has to answer. The tests are saved in the project (ftc-tests.json), so teammates get them too.'));
     const t = at, f = byId[t.function], changed = () => { results.delete(t); drawList(); drawResult(); };
     const input = (key, value, set, hint = '') => el('input', {type: 'text', spellcheck: false, value, placeholder: hint, 'aria-label': key, oninput: (e) => { set(e.target.value); changed(); }});
     const want = input('Expected result', t.want, (v) => { t.want = v; }, f?.type === 'boolean' ? 'true or false' : 'the right answer');
-    want.hidden = ['stops', 'rule'].includes(t.check);
+    want.hidden = ['runs', 'stops', 'rule'].includes(t.check);
     const check = el('select', {'aria-label': 'Check', onchange: () => {
       const was = t.check, plain = blank(f || {id: t.function, params: []}).args;
       t.check = check.value;
@@ -63,11 +88,12 @@ async function testsDialog(fresh, rule) {
     form.replaceChildren(...[
       el('label', {}, 'Function'), el('select', {'aria-label': 'Function', onchange: (e) => {
         const next = blank(byId[e.target.value]);
-        Object.assign(t, next, {check: t.check}, t.check === 'rule' ? {args: next.args.map(() => '')} : {});
+        Object.assign(t, next, {check: t.check === 'rule' ? 'rule' : next.check, result: ''}, t.check === 'rule' ? {args: next.args.map(() => '')} : {});
         results.delete(t);
         draw();
       }}, [...(f ? [] : [el('option', {value: t.function, selected: true, disabled: true}, t.function + ' (not in the file)')]), ...fns.map((x) => el('option', {value: x.id, selected: x.id === t.function}, nameOf(x)))]),
       ...(f?.params || []).flatMap(([type, name], i) => [el('label', {}, `${name} (${type})`), input(name, t.args[i] ?? '', (v) => { t.args[i] = v; }, t.check !== 'rule' ? '' : /^(int|long|short|byte|double|float|Integer|Long|Double|Float)$/.test(type) ? 'any number, or for example 0 to 10' : 'anything')]),
+      ...(['runs', 'stops', 'rule'].includes(t.check) ? [] : [el('label', {}, 'Then look at'), input('Then look at', t.result || '', (v) => { t.result = v; }, f?.type === 'void' ? 'a variable, or leftDrive.getPower()' : 'the answer, or write a variable')]),
       el('label', {}, 'It'), el('div', {className: 'row'}, check, want),
       el('label', {}, 'Set first'), input('Set first', t.first, (v) => { t.first = v; }, 'optional, such as gamepad1.a = true'),
       t.check === 'rule' ? el('p', {className: 'hint wide'}, ruleOf(t) ? `Its rule is “ensure: ${ruleOf(t)}”. The app tries many inputs and looks for one that breaks it, or stops the function.`

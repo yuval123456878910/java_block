@@ -61,12 +61,16 @@ browser instead. `--browser` does the same anywhere.
   replace, lists, maps, random numbers and the time. The import a block needs is added by itself.
 - **Insert code:** press **Ctrl+K** (or **Edit > Insert code**), type or paste Java, and it goes into the file as blocks: below the
   selected block, or at the end of a function. Whole functions go into the class.
-- **Tests:** choose **Edit > Tests**, or right-click a function that returns something. Say what goes in and what has to come out, and
+- **Tests:** choose **Edit > Tests**, or right-click a function. Say what goes in and what has to come out, and
   **Run all tests** checks it with real Java on your computer (Android Studio brings it). The tests are saved in `ftc-tests.json`.
-  A function that uses motors or sensors cannot run without the robot, so put the calculation in a function of its own. The gamepads
+  A function that uses sensors cannot run without the robot, so put the calculation in a function of its own. The gamepads
   can be set: `gamepad1.a = true`.
   **Rules are tests too:** a function with an `ensure` block is in the list by itself. The app tries up to about 3000 inputs (numbers from -1000 to 1000,
   or the range you write, such as `0 to 10`, and the gamepad parts it uses) and shows one that breaks the rule, such as `a = 5`.
+  A function that only does something can be tested too: say what to **look at** after it, such as a variable or `leftDrive.getPower()`, or only that it works without an error.
+  Motors and servos remember what was set in a test, but nothing moves.
+- **Functions apart from the class:** drag a function out of its class, or choose **View > Move functions out of the class**, and put it anywhere. A marker with an arrow
+  keeps its place in the class, so the Java stays the same. Right-click the function or its marker to put it back. Where the functions lie is remembered on your computer.
 - **Explain this block:** right-click a block, also in the block menu, or select it and press `F1`. It says in simple words what the block does, what
   to watch out for, and shows a small example. It needs no AI and no internet.
 - **Suggestions:** while you type Java, a list shows what fits: after `leftDrive.` the functions of a motor, and otherwise your variables, functions and
@@ -220,6 +224,7 @@ which may use it to improve its products when the key is used for free. Nothing 
 | `ftcblocks/asks.py`, `ftcblocks/ask_edit.py` | Asking before an AI changes an open file, and the hook that Claude Code runs |
 | `ftcblocks/combine.py` | Putting several OpModes in one file |
 | `ftcblocks/project.py`, `server.py` | Files, and the local server behind the window |
+| `ftcblocks/web/apart.js` | Functions that are moved out of their class |
 | `ftcblocks/window.py`, `ftcblocks/web/windows.js` | Windows of their own for the tools |
 | `ftcblocks/web/` | The window: Blockly, CodeMirror, xterm.js and the themes (`themes/`), all bundled |
 

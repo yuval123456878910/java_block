@@ -11,13 +11,13 @@ const INSERT_PARTS = [
 function insertPlaces() {
   const out = [], chosen = ws.getBlockById(S_.selected);
   let m = chosen;
-  while (m && !['java_method', 'java_constructor'].includes(m.type)) m = m.getSurroundParent();
+  while (m && !['java_method', 'java_constructor'].includes(m.type)) m = holder(m);
   if (chosen && m && chosen !== m && chosen.nextConnection && !chosen.isInFlyout) out.push({name: 'Below the selected block', below: chosen});
-  const all = ws.getAllBlocks(true).filter((b) => b.type === 'java_method' && b.getSurroundParent());
+  const all = ws.getAllBlocks(true).filter((b) => b.type === 'java_method' && holder(b));
   if (all.includes(m)) all.unshift(...all.splice(all.indexOf(m), 1));
   else all.sort((a, b) => (b.getFieldValue('NAME') === 'runOpMode') - (a.getFieldValue('NAME') === 'runOpMode'));
   for (const b of all) out.push({name: `At the end of ${b.getFieldValue('NAME')}()`, end: b});
-  const around = (b) => { while (b && b.type !== 'java_class') b = b.getSurroundParent(); return b; };
+  const around = (b) => { while (b && b.type !== 'java_class') b = holder(b); return b; };
   const home = around(chosen) || ws.getAllBlocks(true).find((b) => b.type === 'java_class');
   return {out, home};
 }
