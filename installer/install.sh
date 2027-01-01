@@ -11,6 +11,7 @@ else
     place="${XDG_DATA_HOME:-$HOME/.local/share}/ftc-blocks"
     icon="${XDG_DATA_HOME:-$HOME/.local/share}/applications/ftc-blocks.desktop"
 fi
+unset PYTHONHOME PYTHONPATH   # settings of another Python would make ours load the wrong files
 export UV_PYTHON_INSTALL_DIR="$place/runtime" UV_CACHE_DIR="$place/cache"
 
 if [ "${1:-}" = --remove ]; then
@@ -55,7 +56,7 @@ rm -rf "$place/new"
 
 cat > "$place/start.sh" <<END
 #!/bin/sh
-cd "$place/app" && exec "$python" -m ftcblocks "\$@"
+cd "$place/app" && exec "$python" -E -m ftcblocks "\$@"
 END
 chmod +x "$place/start.sh"
 if [ "$system" = Darwin ]; then
