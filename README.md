@@ -29,7 +29,8 @@ install its packages; after that everything except the AI assistant works offlin
 - **Windows:** double-click `run.bat`
 - **Mac / Linux:** `./run.sh`
 
-**New here?** Choose **Help > Tutorial**: it shows step by step how to make your first TeleOp, in a practice project.
+**New here?** Choose **Help > Tutorials**. Five short lessons show step by step how to make your first TeleOp, a claw with a servo, a program with a
+sensor, an arm with an encoder, and your first Autonomous. They use a practice project, so you need no robot.
 
 Then choose **Open…** and pick your `FtcRobotController` folder. To look around first, open
 `examples/DemoRobot`.
@@ -66,6 +67,8 @@ browser instead. `--browser` does the same anywhere.
   can be set: `gamepad1.a = true`.
   **Rules are tests too:** a function with an `ensure` block is in the list by itself. The app tries up to about 3000 inputs (numbers from -1000 to 1000,
   or the range you write, such as `0 to 10`, and the gamepad parts it uses) and shows one that breaks the rule, such as `a = 5`.
+- **Explain this block:** right-click a block, also in the block menu, or select it and press `F1`. It says in simple words what the block does, what
+  to watch out for, and shows a small example. It needs no AI and no internet.
 - **Suggestions:** while you type Java, a list shows what fits: after `leftDrive.` the functions of a motor, and otherwise your variables, functions and
   classes. Enter or Tab takes one and adds the import it needs. `Ctrl+Space` asks for the list. It knows your project and the usual FTC classes, not every library.
 - **Find in all files** (`Ctrl+Shift+F`) searches all Java and the robot configurations. Click a line to go to it and its block.

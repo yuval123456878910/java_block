@@ -255,7 +255,7 @@ class Project:
         root = (home or Path.home()) / "FTC Blocks practice"
         java, robot = root / "TeamCode/src/main/java/org/firstinspires/ftc/teamcode", root / "TeamCode/src/main/res/xml/practice_robot.xml"
         java.mkdir(parents=True, exist_ok=True)
-        if not robot.exists():
+        if not robot.exists() or robot.read_text("utf-8") == PRACTICE_OLD:
             write_atomic(robot, PRACTICE.encode())
         return cls(root)
 
@@ -725,12 +725,15 @@ PRACTICE = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
         <LynxModule name="Control Hub" port="173">
             <goBILDA5202SeriesMotor name="left_drive" port="0" />
             <goBILDA5202SeriesMotor name="right_drive" port="1" />
+            <goBILDA5202SeriesMotor name="arm" port="2" />
             <Servo name="claw" port="0" />
+            <RevTouchSensor name="touch" port="1" />
             <ControlHubImuBHI260AP name="imu" port="0" bus="0" />
         </LynxModule>
     </LynxUsbDevice>
 </Robot>
 """
+PRACTICE_OLD = re.sub(r'.*name="(arm|touch)".*\n', "", PRACTICE)   # what the first version of the app made
 
 PLACES = ("file", "class", "method", "loop", "if")   # or method:name
 VALUE_TYPES = ("number", "whole", "text", "boolean")
