@@ -17,6 +17,7 @@ const Apart = {
   pulled: null,    // a function that is being dragged out of its class
   saved: '[]',     // the places as they were last stored
   lines: null,
+  tall: new Map(),   // where the functions ended when they were last looked at: {id: {top, bottom}}
 
   markers: () => ws.getBlocksByType(AWAY).filter((m) => !m.isInsertionMarker()),
   marker: (b) => (FUNCTIONS.includes(b.type) ? Apart.markers().find((m) => m.state_.id === b.id) || null : null),
@@ -246,13 +247,36 @@ const Apart = {
     const [above, below] = a.isSuperior() ? [a, b] : [b, a];
     if (above.type !== Blockly.ConnectionType.NEXT_STATEMENT) return true;
     const host = above.getSourceBlock(), guest = below.getSourceBlock();
-    let top = host;
-    while (top.getPreviousBlock()) top = top.getPreviousBlock();
-    if (above === host.nextConnection && !top.getParent() && this.marker(top)) return false;
+    if (above === host.nextConnection && !host.getSurroundParent() && this.marker(host.getRootBlock())) return false;   // inside the function is fine
     return !this.marker(guest) || host.getRootBlock().type === 'java_file' || !!this.marker(host.getRootBlock());
   },
 
   // ---- lines from the markers to their functions
+
+  /** When a function gets longer, the ones below it that it would cover go down. */
+  spread() {
+    const gap = 30, fns = this.markers().map((m) => this.of(m)).filter(Boolean), was = this.tall, todo = [], rect = (b) => b.getBoundingRectangle();
+    for (const b of [rootBlock(), ...fns]) {
+      const old = b && was.get(b.id), now = b && rect(b);
+      if (old && Math.abs(old.top - now.top) < 1 && now.bottom > old.bottom + 1) todo.push([b, old.bottom]);
+    }
+    const record = Blockly.Events.getRecordUndo();
+    Blockly.Events.setRecordUndo(false);
+    try {
+      for (let n = 0; todo.length && n < 500; n++) {
+        const [b, end] = todo.shift(), me = rect(b);
+        for (const x of fns) {
+          const at = rect(x);
+          if (x === b || at.left >= me.right || at.right <= me.left || at.top < end - 1 || at.top >= me.bottom + gap / 2) continue;
+          x.moveBy(0, me.bottom + gap - at.top);
+          todo.push([x, at.bottom]);
+        }
+      }
+    } finally {
+      Blockly.Events.setRecordUndo(record);
+    }
+    this.tall = new Map([rootBlock(), ...fns].filter(Boolean).map((b) => { const {top, bottom} = rect(b); return [b.id, {top, bottom}]; }));
+  },
 
   draw() {
     if (!this.lines) {
@@ -278,6 +302,7 @@ const Apart = {
     requestAnimationFrame(() => {
       this.waiting = false;
       if (S_.loading) return;
+      if (!ws.isDragging()) this.spread();
       this.draw();
       if (ws.isDragging() && this.markers().length) this.redraw();
     });
@@ -331,6 +356,12 @@ const Apart = {
       this.redraw();
       this.store();
     });
+    // Blockly pushes blocks away from each other that are close but not connected. Functions stay where the user put them.
+    const proto = Blockly.RenderedConnection.prototype, bump = proto.bumpAwayFrom;
+    proto.bumpAwayFrom = function (other, ...more) {
+      if ([this, other].some((c) => c && Apart.marker(c.getSourceBlock().getRootBlock()))) return;
+      return bump.call(this, other, ...more);
+    };
     const checker = ws.connectionChecker, drag = checker.doDragChecks;
     checker.doDragChecks = function (a, b, distance) { return drag.call(this, a, b, distance) && Apart.allows(a, b); };
     const {registry, ScopeType} = Blockly.ContextMenuRegistry;

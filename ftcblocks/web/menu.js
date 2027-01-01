@@ -354,7 +354,22 @@ function expandIf(b) {
   }
 }
 
+/** The menu of a block opens when the right mouse button goes down. It has to fit in the window, and letting that button go may not choose what is under it. */
+function keepMenuSafe() {
+  const div = Blockly.WidgetDiv.getDiv();
+  for (const kind of ['pointerup', 'mouseup', 'click']) div.addEventListener(kind, (e) => { if (e.button === 2 && e.target.closest('.blocklyContextMenu')) e.stopPropagation(); }, true);
+  new MutationObserver(() => {
+    const menu = div.querySelector('.blocklyContextMenu');
+    if (!menu) return;
+    const room = innerHeight - 8, now = menu.getBoundingClientRect();
+    if (now.height > room && menu.style.maxHeight !== room + 'px') Object.assign(menu.style, {maxHeight: room + 'px', overflowY: 'auto'});
+    const box = menu.getBoundingClientRect(), by = Math.round(box.top < 4 ? 4 - box.top : Math.min(0, innerHeight - 4 - box.bottom));
+    if (by) div.style.top = parseFloat(div.style.top || 0) + by + 'px';
+  }).observe(div, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
+}
+
 function setUpMenus() {
+  keepMenuSafe();
   const {registry, ScopeType} = Blockly.ContextMenuRegistry;
   const add = (id, weight, scopeType, displayText, preconditionFn, callback) => registry.register({id, weight, scopeType, displayText, preconditionFn, callback});
   const onBlock = (when = () => true) => (s) => (s.block.isInFlyout ? 'hidden' : when(s.block) ? 'enabled' : 'disabled');
@@ -365,17 +380,16 @@ function setUpMenus() {
   add('pasteBlock', .3, ScopeType.BLOCK, 'Paste below', (s) => (s.block.isInFlyout || !s.block.nextConnection ? 'hidden' : copied() ? 'enabled' : 'disabled'), (s) => pasteAfter(s.block));
   add('insertBelow', .35, ScopeType.BLOCK, 'Insert code below…', (s) => (s.block.isInFlyout || !s.block.nextConnection ? 'hidden' : 'enabled'), (s) => { S_.selected = s.block.id; run('insert'); });
   add('renameBlock', .4, ScopeType.BLOCK, (s) => `Rename “${named(s.block).name}”…`, (s) => (!s.block.isInFlyout && named(s.block) ? 'enabled' : 'hidden'), (s) => guard(() => rename(named(s.block))));
-  add('testBlock', .5, ScopeType.BLOCK, (s) => `Test “${s.block.getFieldValue('NAME')}” with a form…`, (s) => (!s.block.isInFlyout && s.block.type === 'java_method' && !['runOpMode', 'main'].includes(s.block.getFieldValue('NAME')) ? 'enabled' : 'hidden'),
+  const isTest = (b) => !!b.getInputTargetBlock('BODY')?.getDescendants(false).some((d) => d.type === 'java_check');
+  add('testBlock', .5, ScopeType.BLOCK, (s) => `Test “${s.block.getFieldValue('NAME')}” with a form…`, (s) => (!s.block.isInFlyout && s.block.type === 'java_method' && !['runOpMode', 'main'].includes(s.block.getFieldValue('NAME')) && !isTest(s.block) ? 'enabled' : 'hidden'),
     (s) => run('tests', s.block.getFieldValue('NAME')));
   add('expandIf', .38, ScopeType.BLOCK, 'Expand into an if block', (s) => (!s.block.isInFlyout && s.block.type in SHORT_IFS ? 'enabled' : 'hidden'), (s) => expandIf(s.block));
   const owner = (b) => { while (b && b.type !== 'java_method') b = b.getSurroundParent(); return b; };
   add('testRule', .5, ScopeType.BLOCK, 'Test this rule…', (s) => (!s.block.isInFlyout && s.block.type === 'rule_ensure' && owner(s.block) ? 'enabled' : 'hidden'), (s) => run('tests', owner(s.block).getFieldValue('NAME'), 'rule'));
-  const isTest = (b) => !!b.getInputTargetBlock('BODY')?.getDescendants(false).some((d) => d.type === 'java_check');
   const testable = (s) => !s.block.isInFlyout && s.block.type === 'java_method' && holder(s.block) && !['runOpMode', 'main'].includes(s.block.getFieldValue('NAME'));
   add('testFunction', .51, ScopeType.BLOCK, (s) => `Write a test function for “${s.block.getFieldValue('NAME')}”`, (s) => (testable(s) && !isTest(s.block) ? 'enabled' : 'hidden'), (s) => guard(() => writeTest(s.block)));
-  add('testSelf', .52, ScopeType.BLOCK, (s) => (isTest(s.block) ? `Run the test “${s.block.getFieldValue('NAME')}”` : `Use “${s.block.getFieldValue('NAME')}” as a test for other functions`), (s) => (testable(s) ? 'enabled' : 'hidden'), (s) => guard(() => {
+  add('testSelf', .52, ScopeType.BLOCK, (s) => (isTest(s.block) ? `Run the test “${s.block.getFieldValue('NAME')}”` : `Use “${s.block.getFieldValue('NAME')}” as a test for other functions`), (s) => (testable(s) && !s.block.getFieldValue('PARAMS').trim() ? 'enabled' : 'hidden'), (s) => guard(() => {
     const name = s.block.getFieldValue('NAME');
-    if (s.block.getFieldValue('PARAMS').trim()) throw new Error(`A test function has no inputs, but ${name} has. Take them away, and call the other function with the numbers you want, such as: check that add(2, 3) == 5.`);
     if (!isTest(s.block) && !/^[Bb]oolean$/.test(s.block.getFieldValue('TYPE').trim())) throw new Error(`Put a “check that” block in ${name} first. It is in the Java tab, under Methods. What you put in it has to be true.`);
     return run('tests', name, 'test');
   }));
