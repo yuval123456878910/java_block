@@ -2,6 +2,7 @@
 // "Explain this block": what a block does, with a small example. The texts are in explain.py.
 
 async function explainDialog(b) {
+  if (b?.type === AWAY) b = Apart.of(b);
   if (!b) throw new Error('Click a block first, then press F1.');
   const got = await api('explain', {block: unnest(Blockly.serialization.blocks.save(b, {addCoordinates: false, addNextBlocks: false, saveIds: false}))});
   const name = ['java_call', 'java_call_stmt'].includes(b.type) && b.getFieldValue('NAME');

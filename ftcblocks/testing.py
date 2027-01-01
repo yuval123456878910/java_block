@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .convert import parse
 
-CHECKS = ("is", "more", "less", "stops", "rule")   # rule: tries many inputs; none may break the ensure rule of the function or stop it
+CHECKS = ("is", "more", "less", "runs", "stops", "rule")   # rule: tries many inputs; none may break the ensure rule of the function or stop it
 LIMIT = 2   # seconds for one test
 _WHOLE = {"int": "int", "long": "long", "short": "short", "byte": "byte", "Integer": "int", "Long": "long"}
 _REAL = {"double": "double", "float": "float", "Double": "double", "Float": "float"}
@@ -33,7 +33,61 @@ SDK = {
         f"    public static {t} clip({t} n, {t} min, {t} max) {{ return n < min ? min : n > max ? max : n; }}\n" for t in ("double", "float", "int", "short", "byte")) +
     "    public static double scale(double n, double x1, double x2, double y1, double y2) {\n"
     "        double a = (y1 - y2) / (x1 - x2), b = y1 - x1 * (y1 - y2) / (x1 - x2);\n        return a * n + b;\n    }\n}\n",
+    # These only remember what was set, so that a test can look at it. Nothing moves.
+    "com.qualcomm.robotcore.hardware.DcMotorSimple": """public class DcMotorSimple {
+    public enum Direction { FORWARD, REVERSE; public Direction inverted() { return this == FORWARD ? REVERSE : FORWARD; } }
+    private double power; private Direction direction = Direction.FORWARD;
+    public void setPower(double p) { power = Math.max(-1, Math.min(1, p)); }
+    public double getPower() { return power; }
+    public void setDirection(Direction d) { direction = d; }
+    public Direction getDirection() { return direction; }
 }
+""",
+    "com.qualcomm.robotcore.hardware.DcMotor": """public class DcMotor extends DcMotorSimple {
+    public enum RunMode { RUN_WITHOUT_ENCODER, RUN_USING_ENCODER, RUN_TO_POSITION, STOP_AND_RESET_ENCODER }
+    public enum ZeroPowerBehavior { UNKNOWN, BRAKE, FLOAT }
+    private RunMode mode = RunMode.RUN_WITHOUT_ENCODER; private ZeroPowerBehavior zero = ZeroPowerBehavior.BRAKE; private int target;
+    public void setMode(RunMode m) { mode = m; }
+    public RunMode getMode() { return mode; }
+    public void setZeroPowerBehavior(ZeroPowerBehavior z) { zero = z; }
+    public ZeroPowerBehavior getZeroPowerBehavior() { return zero; }
+    public void setTargetPosition(int t) { target = t; }
+    public int getTargetPosition() { return target; }
+    public int getCurrentPosition() { return 0; }
+    public boolean isBusy() { return false; }
+}
+""",
+    "com.qualcomm.robotcore.hardware.DcMotorEx": """public class DcMotorEx extends DcMotor {
+    private double velocity;
+    public void setVelocity(double v) { velocity = v; }
+    public double getVelocity() { return velocity; }
+}
+""",
+    "com.qualcomm.robotcore.hardware.CRServo": "public class CRServo extends DcMotorSimple {\n}\n",
+    "com.qualcomm.robotcore.hardware.Servo": """public class Servo {
+    public enum Direction { FORWARD, REVERSE }
+    private double position; private Direction direction = Direction.FORWARD;
+    public void setPosition(double p) { position = Math.max(0, Math.min(1, p)); }
+    public double getPosition() { return position; }
+    public void setDirection(Direction d) { direction = d; }
+    public Direction getDirection() { return direction; }
+    public void scaleRange(double min, double max) { }
+}
+""",
+    "org.firstinspires.ftc.robotcore.external.Telemetry": """public class Telemetry {
+    public Telemetry addData(String name, Object value) { return this; }
+    public Telemetry addData(String name, String format, Object... values) { return this; }
+    public Telemetry addLine(String text) { return this; }
+    public Telemetry addLine() { return this; }
+    public boolean update() { return true; }
+    public void clear() { }
+    public void clearAll() { }
+    public void setAutoClear(boolean on) { }
+    public void speak(String text) { }
+}
+""",
+}
+_DEVICES = ("DcMotor", "DcMotorEx", "DcMotorSimple", "CRServo", "Servo")
 
 
 def find_java():
@@ -104,16 +158,16 @@ def _params(method):
 
 
 def functions(text):
-    """The functions that return something: [{id, name, type, params: [[type, name]], rule: the condition of its ensure or None}]"""
+    """The functions that can be tested: [{id, name, type, params: [[type, name]], rule: the condition of its ensure or None}]"""
     out = []
     for cls, node in _classes(parse(text).root_node):
         for m in _body(node).named_children:
             if m.type != "method_declaration" or not m.child_by_field_name("body"):
                 continue
             params, kind = _params(m), _text(m.child_by_field_name("type"))
-            if params is None or kind == "void":
-                continue
             name = _text(m.child_by_field_name("name"))
+            if params is None or name in ("runOpMode", "main"):   # the whole program
+                continue
             out.append(dict(id=f"{cls}.{name}({', '.join(t for t, _ in params)})", name=name, type=kind, params=params,
                             rule=(_RULE.search(_text(m)) or [None, None])[1]))
     return out
@@ -155,8 +209,8 @@ def _used(n):
     return calls, names, types | names
 
 
-def extract(text, function):
-    """Java for a class with the function and everything of its file that it needs.
+def extract(text, function, also=""):
+    """Java for a class with the function and everything of its file that it needs. also: Java of the test, which may use more of it.
 
     Returns (imports, members, function, dict(pads: {gamepad: [buttons and sticks it uses]}, enums: names)) or None."""
     root = parse(text).root_node
@@ -179,8 +233,9 @@ def extract(text, function):
             members.setdefault(("type", _text(n.child_by_field_name("name"))), [n])
     own = {_text(c.child_by_field_name("name")) for c in around}
     first = [m for m in members[("call", want["name"])] if [t for t, _ in _params(m) or []] == [t for t, _ in want["params"]]][:1]
-    todo, keep = first, []
-    names = set()
+    keep = []
+    names = set(re.findall(r"[A-Za-z_$][\w$]*", re.sub(r'"(?:\\.|[^"\\])*"', "", also)))
+    todo = first + [m for x in names for kind in ("name", "call") for m in members.get((kind, x), [])]
     while todo:
         m = todo.pop()
         if m.start_byte in seen:
@@ -196,11 +251,18 @@ def extract(text, function):
     out = []
     for m in keep:
         java = _without_annotations(m)
+        device = m.type == "field_declaration" and _text(m.child_by_field_name("type")).split(".")[-1]
+        if device in _DEVICES:   # in the program, the robot gives it a value
+            java = re.sub(r"\b(\w+)(?=\s*[,;])", lambda x: f"{x[1]} = new com.qualcomm.robotcore.hardware.{device}()", java) if "=" not in java else java
         if m.type.endswith("_declaration") and m.type not in ("method_declaration", "field_declaration") and m.parent == root:
             java = "static " + re.sub(r"^\s*(public|final|abstract)\s+(?=(final|abstract|class|enum|interface)\b)", "", java)
         out.append(java)
     pads = [p for p in ("gamepad1", "gamepad2") if p in names and ("name", p) not in members and p not in {n for _, n in want["params"]}]
     out += [f"final com.qualcomm.robotcore.hardware.Gamepad {p} = new com.qualcomm.robotcore.hardware.Gamepad();" for p in pads]
+    if "telemetry" in names and ("name", "telemetry") not in members:
+        out.append("final org.firstinspires.ftc.robotcore.external.Telemetry telemetry = new org.firstinspires.ftc.robotcore.external.Telemetry();")
+    if "sleep" in names and ("call", "sleep") not in members:
+        out.append("void sleep(long milliseconds) { }")   # a test does not wait
     java = "\n\n".join(out)
     for name in own:   # Outer.LIMIT or Outer.this.x: now all in one class
         java = re.sub(rf"\b{re.escape(name)}\s*\.\s*(this\b)?", lambda m: "Code__.this" if m[1] else "Code__.", java)
@@ -306,7 +368,7 @@ public class Main__ {
         for (int i = 0; i < java.lang.reflect.Array.getLength(x); i++) out.add(java.lang.reflect.Array.get(x, i));
         return out.toString();
     }
-    static double num(Object x) { return x instanceof Character ? (Character) x : ((Number) x).doubleValue(); }
+    static double num(Object x) { if (!(x instanceof Number || x instanceof Character)) throw new IllegalArgumentException("Only numbers can be more or less."); return x instanceof Character ? (Character) x : ((Number) x).doubleValue(); }
     static boolean same(Object a, Object b) {
         if (a == null || b == null) return a == b;
         if (a instanceof Number && b instanceof Number) {
@@ -337,6 +399,7 @@ public class Main__ {
             String m = e instanceof IllegalStateException && e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
             return new String[] {check.equals("stops") ? "ok" : "bad", "stops", m};
         }
+        if (check.equals("runs")) return new String[] {"ok", got == null ? "runs" : "returns", got == null ? "" : show(got)};
         if (check.equals("stops")) return new String[] {"bad", "returns", show(got)};
         Object want = c.want();
         boolean ok = check.equals("is") ? same(got, want) : check.equals("more") ? num(got) > num(want) : num(got) < num(want);
@@ -377,11 +440,14 @@ def _case(i, code, test):
     calls = [f"        {t} {{}}__ = {{}};" for t, _ in fn["params"]]
     put = "\n".join(c.format(f"a{k}", a) for k, (c, a) in enumerate(zip(calls, args)))
     given = ", ".join(f"a{k}__" for k in range(len(args)))
-    kind = fn["type"] if test["check"] == "is" else "double"
+    look = (test.get("result") or "").strip().rstrip(";")
+    kind = "Object" if look and test["check"] == "is" else fn["type"] if test["check"] == "is" else "double"
+    call = f"{fn['name']}({given});"
+    end = f"        return {call}\n" if fn["type"] != "void" and not look else f"        {call}\n        return /*result*/ {look or 'null'};\n"
     return ("\n".join(imports) + f"\n\npublic class Case{i} implements Main__.Case {{\n    @SuppressWarnings(\"all\") static class Code__ {{\n{members}\n"
             f"        Object run__() throws Throwable {{\n/*first*/ {first}{';' if first and first[-1] not in ';}' else ''}\n/*args*/\n{put}\n/*end*/\n"
-            f"        return {fn['name']}({given});\n        }}\n"
-            f"        Object want__() {{\n/*want*/ {kind} w__ = {want if test['check'] != 'stops' else '0'};\n        return w__;\n        }}\n    }}\n"
+            f"{end}        }}\n"
+            f"        Object want__() {{\n/*want*/ {kind} w__ = {want if test['check'] not in ('stops', 'runs') else '0'};\n        return w__;\n        }}\n    }}\n"
             f"    public Object got() throws Throwable {{ return new Code__().run__(); }}\n"
             f"    public Object want() {{ return new Code__().want__(); }}\n}}\n")
 
@@ -430,7 +496,7 @@ def _many(i, code, test):
     return ("\n".join(imports) + f"\n\npublic class Case{i} implements Main__.Many {{\n    @SuppressWarnings(\"all\") static class Code__ {{\n{members}\n"
             f"        Object[][] pools__() {{ return new Object[][] {{{values}}}; }}\n"
             f"        Object run__(Object[] in__, int n__) throws Throwable {{\n{before}/*first*/ {first}{';' if first and first[-1] not in ';}' else ''}\n/*args*/\n{put}\n/*end*/\n"
-            f"{note}        return {fn['name']}({given});\n        }}\n    }}\n"
+            f"{note}        {'return ' * (fn['type'] != 'void')}{fn['name']}({given});\n{'        return null;' * (fn['type'] == 'void')}\n        }}\n    }}\n"
             f"    public Object[][] pools() {{ return new Code__().pools__(); }}\n"
             f"    public Object call(Object[] in, int n) throws Throwable {{ return new Code__().run__(in, n); }}\n}}\n")
 
@@ -439,8 +505,8 @@ def _explain(errors, java):
     """A sentence for the first javac message about a test."""
     line, message, symbol = errors[0]
     rows = java.split("\n")
-    part = next((m for r in rows[line - 1::-1] for m in re.findall(r"/\*(first|args|end|want)\*/", r)), "code")
-    here = {"first": "“Set first”", "args": "an input", "want": "the expected result"}.get(part, "the function")
+    part = next((m for r in rows[line - 1::-1] for m in re.findall(r"/\*(first|args|end|want|result)\*/", r)), "code")
+    here = {"first": "“Set first”", "args": "an input", "want": "the expected result", "result": "“Then look at”"}.get(part, "the function")
     if part in ("code", "end"):
         lost = [s for _, m, s in errors if s]
         if lost:
@@ -466,10 +532,11 @@ def run(tests, sources, java=None):
     if not java:
         return [dict(state="error", got="", message="Tests need Java. It comes with Android Studio; without that, install a JDK (for example from adoptium.net).") for _ in tests]
     codes, cases, rules = {}, {}, {}
+    whose = [(t["file"], t["function"], " ".join(str(t.get(k) or "") for k in ("first", "result"))) for t in tests]
     for i, t in enumerate(tests):
-        problem, key = None, (t["file"], t["function"])
+        problem, key = None, whose[i]
         if key not in codes:
-            codes[key] = extract(sources[t["file"]], t["function"]) if t["file"] in sources else None
+            codes[key] = extract(sources[t["file"]], *key[1:]) if t["file"] in sources else None
         code = codes[key]
         rules[i] = code and code[2]["rule"]
         if not code:
@@ -478,9 +545,11 @@ def run(tests, sources, java=None):
             problem = "Unknown kind of check."
         elif len(t.get("args", [])) != len(code[2]["params"]) or t["check"] != "rule" and any(not a.strip() for a in t["args"]):
             problem = "Fill in every input."
-        elif t["check"] not in ("stops", "rule") and not (t.get("want") or "").strip():
+        elif t["check"] in ("is", "more", "less") and code[2]["type"] == "void" and not (t.get("result") or "").strip():
+            problem = "This function gives no answer. Fill in what to look at after it, such as a variable or leftDrive.getPower()."
+        elif t["check"] not in ("runs", "stops", "rule") and not (t.get("want") or "").strip():
             problem = "Fill in the expected result."
-        elif t["check"] in ("more", "less") and code[2]["type"] not in ("int", "double", "float", "long", "short", "byte", "Integer", "Double", "Float", "Long"):
+        elif t["check"] in ("more", "less") and not (t.get("result") or "").strip() and code[2]["type"] not in ("int", "double", "float", "long", "short", "byte", "Integer", "Double", "Float", "Long"):
             problem = "“is more than” and “is less than” need a function that returns a number."
         if problem:
             out[i] = dict(state="error", got="", message=problem)
@@ -514,7 +583,7 @@ def run(tests, sources, java=None):
                 for i, errors in wrong.items():
                     out[i] = dict(state="error", got="", message=_explain(errors, cases.pop(i)))
             todo = list(cases)
-            kinds = {i: tests[i]["check"] + "pad" * (tests[i]["check"] == "rule" and any(codes[tests[i]["file"], tests[i]["function"]][3]["pads"].values())) for i in cases}
+            kinds = {i: tests[i]["check"] + "pad" * (tests[i]["check"] == "rule" and any(codes[whose[i]][3]["pads"].values())) for i in cases}
             while todo:
                 try:
                     res = _run([str(java / "java"), "-Xmx256m", "-cp", "out", "Main__", *(f"{i}:{kinds[i]}" for i in todo)], tmp, 15 + LIMIT * len(todo))
@@ -525,7 +594,7 @@ def run(tests, sources, java=None):
                 for m in re.finditer(r"^@@(\d+)\t(\w+)\t(\w*)\t(.*)$", text, re.M):
                     said = re.sub(r"\\u([0-9a-f]{4})", lambda x: chr(int(x[1], 16)), m[4])
                     got = {"never": "does not come to an end" + f" with {said}" * bool(said), "breaks": f"stops {said}",
-                           "keeps": f"{'keeps its rule' if rules.get(int(m[1])) else 'does not stop'} for {said} input{'s' * (said != '1')}", "returns": f"returns {said}", "stops": f"stops: {said}"}.get(m[3], "")
+                           "keeps": f"{'keeps its rule' if rules.get(int(m[1])) else 'does not stop'} for {said} input{'s' * (said != '1')}", "returns": f"{'gives' if (tests[int(m[1])].get('result') or '').strip() else 'returns'} {said}", "runs": "works without an error", "stops": f"stops: {said}"}.get(m[3], "")
                     out[int(m[1])] = dict(state=m[2], got=got, message="" if got else said)
                     todo.remove(int(m[1]))
                     done += 1
@@ -548,5 +617,5 @@ def clean(tests):
     for t in tests if isinstance(tests, list) else ():
         if isinstance(t, dict) and isinstance(t.get("file"), str) and isinstance(t.get("function"), str) and isinstance(t.get("args", []), list):
             out.append(dict(file=t["file"], function=t["function"], args=[str(a) for a in t.get("args", [])], first=str(t.get("first") or ""),
-                            check=t["check"] if t.get("check") in CHECKS else "is", want=str(t.get("want") or "")))
+                            check=t["check"] if t.get("check") in CHECKS else "is", want=str(t.get("want") or ""), **({"result": str(t["result"])} if t.get("result") else {})))
     return out

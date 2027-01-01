@@ -193,7 +193,7 @@ function layOut(block, spec) {
 
 const svg = (body) => 'data:image/svg+xml,' + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><defs><linearGradient id="g" x2="0" y2="1"><stop offset=".45" stop-color="#fdfdfd"/><stop offset=".5" stop-color="#d5d5d5"/></linearGradient></defs><rect x=".5" y=".5" width="15" height="15" rx="3" fill="url(#g)" stroke="#555"/><path d="${body}" stroke="#1e395b" stroke-width="2"/></svg>`);
-const PLUS = svg('M8 4v8M4 8h8'), MINUS = svg('M4 8h8');
+const GO = svg('M4 8h8M9 5l3 3-3 3'), PLUS = svg('M8 4v8M4 8h8'), MINUS = svg('M4 8h8');
 
 function button(icon, label, change) {
   return new Blockly.FieldImage(icon, 14, 14, label, (field) => {
@@ -325,7 +325,7 @@ const DYNAMIC = {
   },
 };
 
-function defineBlocks(specs) {
+function defineBlocks(specs) {   // app_away is in apart.js
   Env.specs = {};
   for (const spec of specs) {
     Env.specs[spec.type] = spec;

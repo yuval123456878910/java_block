@@ -69,9 +69,9 @@ const Pick = {
         if (!home) return [];
       }
     }
-    const around = (b) => { do b = b.getSurroundParent(); while (b && b.type !== 'java_class'); return b; };
+    const around = (b) => { do b = holder(b); while (b && b.type !== 'java_class'); return b; };
     return space.getBlocksByType('java_method').concat(space.getBlocksByType('java_method_decl'))
-      .filter((m) => m.getRootBlock().type === 'java_file' && (!home || around(m) === home))
+      .filter((m) => inFile(m) && (!home || around(m) === home))
       .filter((m) => block.type !== 'java_call' || m.getFieldValue('TYPE').trim() !== 'void')
       .filter((m) => !['main', 'runOpMode'].includes(m.getFieldValue('NAME')))
       .map((m) => ({name: m.getFieldValue('NAME'), type: m.getFieldValue('TYPE'), params: m.getFieldValue('PARAMS')}));

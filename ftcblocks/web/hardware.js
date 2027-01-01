@@ -105,14 +105,14 @@ const Hw = {
     const names = [];
     for (const id of [...Hw.touched]) {
       const b = ws.getBlockById(id);
-      if (b && b.getRootBlock().type !== 'java_file') continue;   // still loose: wait until it has a place
+      if (b && !inFile(b)) continue;   // still loose: wait until it has a place
       Hw.touched.delete(id);
       if (!b) continue;
       const name = b.getFieldValue('VAR'), type = b.getFieldValue('TYPE');
       if (!/^[A-Za-z_$][\w$]*$/.test(name) || !/^[A-Z][\w.]*$/.test(type) || declared(ws).some((v) => v.name === name)) continue;
       let home = b;
       const mouth = (c) => (c.type === 'java_class' ? 'BODY' : Object.entries(Env.specs[c.type]?.holds === 'class' ? Env.specs[c.type].args : {}).find(([, a]) => a.kind === 'members')?.[0]);
-      while (home && !mouth(home)) home = home.getSurroundParent();
+      while (home && !mouth(home)) home = holder(home);
       // A parent class of the team's own may have the variable already.
       const parent = (home?.getFieldValue('HEAD') ?? Env.specs[home?.type]?.java?.[0] ?? '').match(/\bextends\s+([\w.]+)/)?.[1].split('.').pop();
       if (!home || (parent && !['LinearOpMode', 'OpMode'].includes(parent))) continue;

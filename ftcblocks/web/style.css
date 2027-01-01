@@ -444,3 +444,7 @@ body.own #lesson .title-bar { cursor: default; }
 .explain .example { height: 120px; margin-bottom: 6px; border: 1px solid var(--line-soft); }
 .lessons > button { display: block; width: 100%; margin-bottom: 6px; padding: 6px 10px; text-align: left; }
 .lessons > button span { display: block; color: var(--dim); }
+
+/* from a marker in the class to the function that was moved out */
+.apart-lines path { fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-dasharray: 5 5; opacity: .55; pointer-events: none; }
+.apart-lines path.chosen { stroke: var(--pick-line); stroke-width: 3; stroke-dasharray: none; opacity: 1; }

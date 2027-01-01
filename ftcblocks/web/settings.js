@@ -166,7 +166,7 @@ const BlockMenu = {
 async function useTheme(id) {
   if (id === document.documentElement.dataset.theme) return;
   Windows.check();
-  const loose = S_.path ? ws.getTopBlocks(false).filter((b) => b.type !== 'java_file').length : 0;
+  const loose = S_.path ? ws.getTopBlocks(false).filter((b) => b.type !== 'java_file' && !Apart.marker(b)).length : 0;
   if (loose && !(await ask('Change theme', 'Some blocks are not attached to your program, and changing the theme removes them. Your Java is not affected.', 'Change theme', 'Cancel'))) return;
   await settle();
   if (Cfg.path && Cfg.save.pending()) await Cfg.saveNow();

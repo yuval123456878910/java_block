@@ -117,7 +117,7 @@ def t(function, args=(), want="", check="is", first=""):
     return dict(file="Bot.java", function=function, args=list(args), want=want, check=check, first=first)
 
 
-def test_only_functions_that_return_something():
+def test_the_functions_that_can_be_tested():
     got = {f["id"]: f for f in testing.functions(JAVA)}
     assert "Bot.runOpMode()" not in got and got["Bot.divide(int, int)"]["params"] == [["int", "a"], ["int", "b"]]
     assert {"Bot.over(int)", "Bot.over(double)", "Bot.Arm.up(int)"} <= set(got)
@@ -137,7 +137,7 @@ CASES = [
     (t("Bot.forever(int)", ["1"], "1"), "bad", "does not come to an end"), (t("Bot.again(int)", ["1"], "1"), "bad", "calls itself"),
     (t("Bot.quit()", want="1"), "error", "ended the whole program"), (t("Bot.hello(String)", ['"דן"'], '"שלום דן"'), "ok", "שלום דן"),
     (t("Bot.pair(double)", ["1.5"], "{1.5, 3}"), "ok", "[1.5, 3.0]"), (t("Bot.names()", want='java.util.Arrays.asList("a")'), "ok", ""),
-    (t("Bot.height()", want="1"), "error", "cannot run without the robot: it uses DcMotor"),
+    (t("Bot.height()", want="0"), "ok", "returns 0"),   # a motor that does not move
     (t("Bot.over(int)", ["4"], "4"), "ok", ""), (t("Bot.over(double)", ["4"], "100"), "ok", ""), (t("Bot.Arm.up(int)", ["2"], "42"), "ok", ""),
     (t("Bot.ticks(double)", ['"two"'], "1"), "error", "Java does not accept an input"), (t("Bot.ticks(double)", ["1"], "abc"), "error", "the expected result"),
     (t("Bot.ticks(double)", ["1"], "1", first="foo()"), "error", "“Set first”"), (t("Bot.ticks(double)", [""], "1"), "error", "Fill in every input"),
@@ -168,7 +168,7 @@ def test_saved_in_the_project_and_run_on_unsaved_code(demo):
     app.api_open(str(demo))
     text = (demo / TELEOP).read_text().rstrip()[:-1] + "    int twice(int a) { return a * 2; }\n}\n"
     test = dict(file=TELEOP, function="MecanumTeleOp.twice(int)", args=["4"], first="", check="is", want="8")
-    assert [f["id"] for f in app.api_tests(TELEOP, text)["functions"]] == ["MecanumTeleOp.twice(int)"]
+    assert [f["id"] for f in app.api_tests(TELEOP, text)["functions"]] == ["MecanumTeleOp.moveLift(double)", "MecanumTeleOp.twice(int)"]
     app.api_save_tests([test, dict(nonsense=1)])
     assert json.loads((demo / "ftc-tests.json").read_text()) == dict(tests=[test]) and app.api_tests(TELEOP, text)["tests"] == [test]
     assert app.api_run_tests([test], TELEOP, text)["results"][0]["state"] == "ok"        # the text in the editor
@@ -177,3 +177,64 @@ def test_saved_in_the_project_and_run_on_unsaved_code(demo):
     (demo / "ftc-tests.json").write_text("{oops")
     with pytest.raises(ProjectError):
         app.api_tests(TELEOP, text)
+
+
+DOES = """import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.hardware.Servo;
+
+public class Bot {
+    private DcMotor left, right;
+    private Servo claw;
+    private IMU imu;
+    private double speed = 0.2;
+    private int other = 7;
+
+    void drive(double power) {
+        left.setDirection(DcMotorSimple.Direction.REVERSE);
+        left.setPower(power * speed);
+        right.setPower(power);
+        telemetry.addData("Power", "%.2f", power);
+        telemetry.update();
+        sleep(60000);
+    }
+    void faster() { speed += 0.1; }
+    void open() { claw.setPosition(3); }
+    void fail(int a) { speed = 1 / a; }
+    void turn() { imu.resetYaw(); }
+    void free(int a) { speed = a; }
+    public void runOpMode() { }
+}
+"""
+
+
+def look(function, args=(), result="", want="", check="is", first=""):
+    return dict(t(function, args, want, check, first), result=result)
+
+
+DONE = [
+    (look("Bot.drive(double)", ["0.5"], check="runs"), "ok", "works without an error"),
+    (look("Bot.drive(double)", ["0.5"], "left.getPower()", "0.1"), "ok", "gives 0.1"),
+    (look("Bot.drive(double)", ["0.5"], "right.getPower()", "1"), "bad", "gives 0.5"),
+    (look("Bot.drive(double)", ["0.5"], "left.getDirection()", "DcMotorSimple.Direction.REVERSE"), "ok", "REVERSE"),
+    (look("Bot.faster()", result="speed", want="0.3"), "ok", "gives 0.3"), (look("Bot.faster()", result="speed", want="1", first="speed = 0.9"), "ok", ""),
+    (look("Bot.faster()", result="speed", want="0.2", check="more"), "ok", ""), (look("Bot.faster()", result="other", want="7"), "ok", ""),
+    (look("Bot.open()", result="claw.getPosition()", want="1"), "ok", "gives 1.0"),   # as on the robot, not more than 1
+    (look("Bot.fail(int)", ["0"], check="runs"), "bad", "ArithmeticException"), (look("Bot.fail(int)", ["0"], check="stops"), "ok", ""),
+    (look("Bot.free(int)", ["", ], check="rule"), "ok", "does not stop"), (look("Bot.fail(int)", [""], check="rule"), "bad", "a = 0"),
+    (look("Bot.faster()", want="1"), "error", "Fill in what to look at"), (look("Bot.faster()", result="nothing", want="1"), "error", "“Then look at”"),
+    (look("Bot.turn()", check="runs"), "error", "cannot run without the robot: it uses IMU"),
+]
+
+
+@needs_java
+def test_functions_that_only_do_something():
+    assert "Bot.runOpMode()" not in {f["id"] for f in testing.functions(DOES)}
+    got = testing.run([c[0] for c in DONE], {"Bot.java": DOES})
+    assert not [(c[0]["function"], c[1:], g) for c, g in zip(DONE, got) if g["state"] != c[1] or c[2] not in g["got"] + g["message"]]
+
+
+def test_what_to_look_at_is_saved_only_if_there_is_something():
+    old = t("Bot.ticks(double)", ["1"], "1")
+    assert testing.clean([old, dict(old, result="speed"), dict(old, check="runs")]) == [old, dict(old, result="speed"), dict(old, check="runs")]

@@ -307,6 +307,7 @@ async function copyFile(path) {
 
 /** What a block names, if it is something of this file: {name, kind} */
 function named(b) {
+  if (b.type === AWAY && Apart.of(b)) b = Apart.of(b);
   const all = ws.getAllBlocks(false), name = b.getField('NAME') ? b.getFieldValue('NAME') : null;
   if (b.type === 'java_class' || b.type === 'java_constructor') return {name, kind: 'class'};
   if (['java_method', 'java_call', 'java_call_stmt'].includes(b.type)) {
@@ -364,7 +365,7 @@ function setUpMenus() {
   add('pasteBlock', .3, ScopeType.BLOCK, 'Paste below', (s) => (s.block.isInFlyout || !s.block.nextConnection ? 'hidden' : copied() ? 'enabled' : 'disabled'), (s) => pasteAfter(s.block));
   add('insertBelow', .35, ScopeType.BLOCK, 'Insert code below…', (s) => (s.block.isInFlyout || !s.block.nextConnection ? 'hidden' : 'enabled'), (s) => { S_.selected = s.block.id; run('insert'); });
   add('renameBlock', .4, ScopeType.BLOCK, (s) => `Rename “${named(s.block).name}”…`, (s) => (!s.block.isInFlyout && named(s.block) ? 'enabled' : 'hidden'), (s) => guard(() => rename(named(s.block))));
-  add('testBlock', .5, ScopeType.BLOCK, (s) => `Make a test for “${s.block.getFieldValue('NAME')}”…`, (s) => (!s.block.isInFlyout && s.block.type === 'java_method' && s.block.getFieldValue('TYPE').trim() !== 'void' ? 'enabled' : 'hidden'),
+  add('testBlock', .5, ScopeType.BLOCK, (s) => `Make a test for “${s.block.getFieldValue('NAME')}”…`, (s) => (!s.block.isInFlyout && s.block.type === 'java_method' && !['runOpMode', 'main'].includes(s.block.getFieldValue('NAME')) ? 'enabled' : 'hidden'),
     (s) => run('tests', s.block.getFieldValue('NAME')));
   add('expandIf', .38, ScopeType.BLOCK, 'Expand into an if block', (s) => (!s.block.isInFlyout && s.block.type in SHORT_IFS ? 'enabled' : 'hidden'), (s) => expandIf(s.block));
   const owner = (b) => { while (b && b.type !== 'java_method') b = b.getSurroundParent(); return b; };
