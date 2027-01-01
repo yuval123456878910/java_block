@@ -8,6 +8,7 @@ from test_share import ask, shared   # noqa: F401
 
 from ftcblocks import refactor
 from ftcblocks.project import Project, ProjectError
+from ftcblocks.server import App
 
 TEAM = "org.firstinspires.ftc.teamcode"
 
@@ -167,3 +168,16 @@ def test_folders_with_a_copy(two):   # noqa: F811
     assert (two.here / PKG).is_dir() and not two.me.joined.notes
 
 
+
+
+def test_older_versions_after_folders_change(demo):
+    app = App()
+    app.api_open(str(demo))
+    path = app.api_create("class", "Arm", "org.firstinspires.ftc.teamcode.parts")["path"]
+    text = (demo / path).read_text()
+    app.api_delete_folder(path.rsplit("/", 1)[0])
+    assert not (demo / path).parent.exists() and path in app.api_versions()["deleted"]
+    app.api_restore(path, app.api_versions(path)["versions"][0]["id"])
+    assert (demo / path).read_text() == text
+    new = app.api_rename_folder(path.rsplit("/", 1)[0], "robot")["moved"][path]
+    assert app.api_versions(path)["versions"] and (demo / new).exists()

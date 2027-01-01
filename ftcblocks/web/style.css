@@ -406,3 +406,12 @@ li.CodeMirror-hint.CodeMirror-hint-active.suggestion { background: var(--pick); 
 @keyframes point-here { to { outline-color: #f59e0b44; } }
 
 .news { max-height: 200px; overflow: auto; margin: 0; padding-left: 20px; }
+
+/* Explain this block, and the list of lessons */
+.explain p { margin: 0 0 8px; }
+.explain h2 { margin: 10px 0 4px; }
+.explain pre { margin: 0; padding: 6px; max-height: 160px; overflow: auto; background: var(--paper); border: 1px solid var(--line-soft); font: 12px/1.45 Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; }
+.explain .remember { padding: 6px 8px; border-left: 3px solid #f59e0b; background: var(--panel); }
+.explain .example { height: 120px; margin-bottom: 6px; border: 1px solid var(--line-soft); }
+.lessons > button { display: block; width: 100%; margin-bottom: 6px; padding: 6px 10px; text-align: left; }
+.lessons > button span { display: block; color: var(--dim); }

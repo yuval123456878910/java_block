@@ -777,7 +777,7 @@ function drawWelcome() {
     el('p', {}, p ? 'Choose a file on the left, or start a new one.' : 'For an FTC robot, open the FtcRobotController folder you use in Android Studio. For regular Java, without a robot, make a new Java project or open a folder with Java files. Everything you build with blocks is written to your Java files as you go.'),
     el('div', {className: 'links'}, p
       ? [el('button', {onclick: () => run('new')}, 'New Java file…'), el('button', {onclick: () => run('newFolder')}, 'New folder…'), el('button', {className: 'ftc', onclick: () => run('newConfig')}, 'New robot configuration…')]
-      : [el('button', {onclick: () => run('open')}, 'Open project…'), el('button', {onclick: () => run('newJava')}, 'New Java project (no robot)…'), el('button', {onclick: () => run('joinFriend')}, 'Join a friend’s project…'), el('button', {onclick: () => run('joinProject')}, 'Join with my own AI…'), el('button', {onclick: () => run('tutorial')}, 'New here? Make your first TeleOp'), el('button', {onclick: () => run('update')}, 'Update FTC Blocks…')]),
+      : [el('button', {onclick: () => run('open')}, 'Open project…'), el('button', {onclick: () => run('newJava')}, 'New Java project (no robot)…'), el('button', {onclick: () => run('joinFriend')}, 'Join a friend’s project…'), el('button', {onclick: () => run('joinProject')}, 'Join with my own AI…'), el('button', {onclick: () => run('firstLesson')}, 'New here? Make your first TeleOp'), el('button', {onclick: () => run('update')}, 'Update FTC Blocks…')]),
     !p && S_.info.recent.length ? el('div', {className: 'recent'}, el('h2', {}, 'Recent projects'),
       S_.info.recent.map((r) => el('button', {onclick: () => guard(() => openProject(r))}, r))) : null].filter(Boolean));
 }
@@ -879,7 +879,9 @@ const COMMANDS = {
   search: searchDialog,
   git: gitDialog,
   update: updateDialog,
-  tutorial: () => Tutorial.start(),
+  tutorial: () => Tutorial.choose(),
+  firstLesson: () => Tutorial.start(),
+  explain: () => explainDialog(Blockly.common.getSelected() || ws.getBlockById(S_.selected)),
   find: async () => {
     const what = await askText('Find a block', 'Text on the block:', S_.find || '');
     if (!what) return;
@@ -898,13 +900,13 @@ const COMMANDS = {
     el('p', {}, 'Untouched code keeps its exact formatting and comments. Java that has no block of its own appears as a grey “Java” block you can click to edit.'),
     el('p', {}, 'Right-click a block to add a comment, duplicate it or fold it. Loose blocks that are not inside the file block are not part of your code.'),
     el('p', {}, 'Older versions of your files are kept. File > Older versions shows them and brings them back, also deleted files.'),
-    el('p', {}, 'New here? Help > Tutorial shows step by step how to make your first program.')), [['OK', true]], 520),
+    el('p', {}, 'New here? Help > Tutorials shows step by step how to make your first programs. Right-click a block and choose “Explain this block” to read what it does.')), [['OK', true]], 520),
 };
 
 const showDark = () => { $('#dark-state').textContent = document.documentElement.classList.contains('dark') ? 'On' : 'Off'; };
 
 /** What only the host can do: it runs on the computer of the host, or changes which project is open there. */
-const HOST_ONLY = new Set(['newJava', 'joinFriend', 'joinProject', 'git', 'tutorial', 'update', 'runProgram', 'findConfigs', 'claudeCode', 'codex', 'agy', 'robotLog', 'terminal', 'robot', 'build', 'connect', 'clean', 'otherTask']);
+const HOST_ONLY = new Set(['newJava', 'joinFriend', 'joinProject', 'git', 'tutorial', 'firstLesson', 'update', 'runProgram', 'findConfigs', 'claudeCode', 'codex', 'agy', 'robotLog', 'terminal', 'robot', 'build', 'connect', 'clean', 'otherTask']);
 
 const run = (name, ...args) => {
   if (GUEST && name === 'open') return status(FROM_APP ? 'This is a friend’s project. File > Leave this project brings you back to your own' : 'Only the person who shares this project can open another one');
@@ -999,6 +1001,7 @@ function setUp() {
   $('#paused-go').onclick = () => { layout(''); cm.setCursor(S_.errors[0].line - 1, 0); cm.scrollIntoView(null, 100); cm.focus(); };
   setUpMenus();
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'F1' && !$('.shade') && !e.target.closest('.term')) { e.preventDefault(); return run('explain'); }
     if (e.key === 'F2' && !$('.shade') && !e.target.closest('.term') && (cm.hasFocus() || !e.target.matches('input, textarea'))) {
       e.preventDefault();
       if (cm.hasFocus()) guard(() => renameAt(cm.getCursor())); else run('rename');

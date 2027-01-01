@@ -11,7 +11,9 @@ async function historyDialog(path) {
   const first = await api('versions', {path});
   const files = [...(path ? [path] : []), ...first.deleted.filter((f) => f !== path)];
   if (!files.length) return say('Older versions', 'Open a file first. Deleted files show up here too.');
-  const pick = el('select', {'aria-label': 'File', onchange: () => guard(() => load())}, files.map((f) => el('option', {value: f}, f.split('/').pop() + (first.deleted.includes(f) ? ' (deleted)' : ''))));
+  const short = (f) => f.split('/').pop();
+  const nameOf = (f) => short(f) + (files.filter((x) => short(x) === short(f)).length > 1 ? ` in ${f.split('/').slice(-2, -1)[0]}` : '');   // a moved file was in several folders
+  const pick = el('select', {'aria-label': 'File', onchange: () => guard(() => load())}, files.map((f) => el('option', {value: f}, nameOf(f) + (first.deleted.includes(f) ? ' (deleted)' : ''))));
   const list = el('div', {className: 'folders has-scrollbar', role: 'listbox', 'aria-label': 'Versions'}), diff = el('pre', {className: 'has-scrollbar diff', tabIndex: 0});
   const about = el('p', {className: 'hint'});
   let chosen = null, run = 0;

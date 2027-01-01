@@ -358,6 +358,7 @@ function setUpMenus() {
   const add = (id, weight, scopeType, displayText, preconditionFn, callback) => registry.register({id, weight, scopeType, displayText, preconditionFn, callback});
   const onBlock = (when = () => true) => (s) => (s.block.isInFlyout ? 'hidden' : when(s.block) ? 'enabled' : 'disabled');
   const copied = () => !!Blockly.clipboard.getLastCopiedData();
+  add('explainBlock', .05, ScopeType.BLOCK, 'Explain this block', () => 'enabled', (s) => guard(() => explainDialog(s.block)));
   add('cutBlock', .1, ScopeType.BLOCK, 'Cut', onBlock((b) => b.isDeletable()), (s) => { Blockly.clipboard.copy(s.block); s.block.checkAndDelete(); });
   add('copyBlock', .2, ScopeType.BLOCK, 'Copy', onBlock((b) => b.isDeletable()), (s) => Blockly.clipboard.copy(s.block));
   add('pasteBlock', .3, ScopeType.BLOCK, 'Paste below', (s) => (s.block.isInFlyout || !s.block.nextConnection ? 'hidden' : copied() ? 'enabled' : 'disabled'), (s) => pasteAfter(s.block));
