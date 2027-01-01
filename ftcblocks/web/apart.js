@@ -106,6 +106,8 @@ const Apart = {
       const at = b.getRelativeToSurfaceXY();
       b.moveBy(p.x - at.x, p.y - at.y);
     }
+    // Blockly lets other blocks connect to new blocks a moment after they were made, but only to the ones that are in the file block then.
+    setTimeout(() => { for (const {b} of found) if (!b.disposed) b.setConnectionTracking(true); }, 5);
   },
 
   /** A free place next to the program. */
