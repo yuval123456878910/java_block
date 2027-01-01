@@ -145,3 +145,14 @@ def test_install_runs_in_the_terminal(monkeypatch):
 def test_install_command_line_on_windows():
     assert terminal.windows_command("powershell.exe", "-NoProfile", "-Command", "irm https://x/y.ps1 | iex") == (
         "powershell.exe", ' -NoProfile -Command "irm https://x/y.ps1 | iex"')
+
+
+def test_programs_run_with_the_python_that_has_a_console(tmp_path):
+    """The installed app runs with pythonw.exe. With that, Windows opens a window of its own for Java."""
+    for name in ("pythonw.exe", "python.exe"):
+        (tmp_path / name).touch()
+    assert terminal.console_python(str(tmp_path / "pythonw.exe")) == str(tmp_path / "python.exe")
+    assert terminal.console_python(str(tmp_path / "python.exe")) == str(tmp_path / "python.exe")
+    (tmp_path / "python.exe").unlink()
+    assert terminal.console_python(str(tmp_path / "pythonw.exe")) == str(tmp_path / "pythonw.exe")
+    assert terminal.console_python("/usr/bin/python3") == "/usr/bin/python3"

@@ -27,6 +27,15 @@ MARK = b"<!-- Written by FTC Blocks"
 KEEP = 1_000_000   # bytes of output kept, to draw the screen again after the page was reloaded
 
 
+def console_python(path):
+    """The installed app runs with pythonw, which has no console. In the terminal it would write nothing, and Windows would open a black window for every program it starts."""
+    p = Path(path)
+    console = p.with_name("python" + p.name[len("pythonw"):])
+    return str(console) if p.name.lower().startswith("pythonw") and console.is_file() else path
+
+
+PYTHON = console_python(sys.executable)
+
 # command: what to run; skills: where it looks for skills in a project; folder: where its installer puts it on Windows, below LOCALAPPDATA (elsewhere it is ~/.local/bin);
 # windows, unix: the maker's official installer, or None if this app does not offer to install it.
 PROGRAMS = {
@@ -102,7 +111,7 @@ class UnixPty:
         self.fd, child = os.openpty()
         self.resize(rows, cols)
         try:
-            self.process = subprocess.Popen([sys.executable, "-c", self.START, *command], stdin=child, stdout=child, stderr=child,
+            self.process = subprocess.Popen([PYTHON, "-c", self.START, *command], stdin=child, stdout=child, stderr=child,
                                             cwd=folder, env=env, start_new_session=True)
         finally:
             os.close(child)
@@ -139,7 +148,7 @@ class Terminal:
     def __init__(self, command, folder, rows, cols, installing=False, more=()):
         self.installing = installing
         env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
-        env.update(TERM="xterm-256color", COLORTERM="truecolor", FTCBLOCKS_PYTHON=sys.executable,   # the skill checks blocks with these
+        env.update(TERM="xterm-256color", COLORTERM="truecolor", FTCBLOCKS_PYTHON=PYTHON,   # the skill checks blocks with these
                    FTCBLOCKS_CHECK=str(Path(__file__).parent / "check_blocks.py"), **dict(more))
         try:
             self.pty = (WindowsPty if os.name == "nt" else UnixPty)(command, folder, env, *self._size(rows, cols))
@@ -199,7 +208,7 @@ class Terminal:
 
 def ask_first(folder):
     """Settings for Claude Code that make it ask FTC Blocks before each edit. Returns the arguments for it."""
-    command = " ".join(f'"{Path(p).as_posix()}"' for p in (sys.executable, Path(__file__).parent / "ask_edit.py"))   # works in bash and in cmd
+    command = " ".join(f'"{Path(p).as_posix()}"' for p in (PYTHON, Path(__file__).parent / "ask_edit.py"))   # works in bash and in cmd
     f = folder / "claude-hooks.json"
     try:
         write_atomic(f, json.dumps(dict(hooks=dict(PreToolUse=[dict(matcher="Edit|MultiEdit|Write", hooks=[dict(type="command", command=command, timeout=630)])]))).encode())
@@ -243,7 +252,7 @@ def java_program(project, rel, out):
     out = out / (hashlib.sha1(str(project.root).encode()).hexdigest()[:16])
     libraries = [p for p in (project.java_dir.parent / "resources", project.java_dir) if p.is_dir()]
     libraries += [p / "*" for p in (project.root / "lib", project.root / "libs") if p.is_dir()]
-    return [sys.executable, str(Path(__file__).parent / "run_java.py"), str(java), str(project.java_dir), str(out), str(project.root / rel), name, *map(str, libraries)]
+    return [PYTHON, str(Path(__file__).parent / "run_java.py"), str(java), str(project.java_dir), str(out), str(project.root / rel), name, *map(str, libraries)]
 
 
 # ---- Gradle, which turns the project into the app on the robot
@@ -307,7 +316,7 @@ def gradle(project, task, rows, cols, sent=None):
     # Through sh, because the file is often not marked as a program after it was copied or unzipped.
     command = [str(folder / "gradlew.bat")] if os.name == "nt" else ["/bin/sh", str(folder / "gradlew")]
     if task == "robot":
-        command = [sys.executable, str(Path(__file__).parent / "deploy.py"), program, "".join(":" + x for x in inner), *command]
+        command = [PYTHON, str(Path(__file__).parent / "deploy.py"), program, "".join(":" + x for x in inner), *command]
     return Terminal([*command, *words], folder, rows, cols, more=more)
 
 
