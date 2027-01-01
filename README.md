@@ -116,6 +116,9 @@ browser instead. `--browser` does the same anywhere.
   project's other Java files.
 - **Right-click** the Java, a block or a file for cut, copy, paste, delete and **Rename** (`F2`). Renaming changes every use of
   that variable, method or class, and leaves other things with the same name alone.
+- **Files and folders:** point at a file or folder in the list and press **⋯** (or right-click it) to make a Java file or folder there, and to rename, copy, move or
+  delete it. The **File** menu has the same for the open file. When a class moves to another folder, its `package` line changes and the files that use it get the import
+  they need. In a robot project the `teamcode` folder itself stays where it is.
 - **Delete** a file with the ✕ next to it, and a block with the Delete key. Deleted files are kept in the backups folder.
 - **View > Dark mode** switches the whole window to dark colours, and is remembered.
 - **AI assistant** (`Ctrl+I`): ask Claude or Gemini about your code or for a change. See below.
@@ -136,7 +139,9 @@ browser instead. `--browser` does the same anywhere.
 
 - **File > Leave this project** brings you from a friend's project back to your own. Your friend's app has to be up to date for this menu item.
 - Changes in different places of one file are put together. If two people change the same lines, one of them is asked what to keep.
-- Guests can change, add and delete the project's code. They cannot open a terminal, run Gradle or tests, use Claude Code, Codex or Antigravity, or see other files.
+- Guests can do the same with the project's Java files, folders and robot configurations as you: make, change, rename, copy, move and delete them. If somebody renames
+  or moves the file you have open, your window follows it. With **Join with my own AI**, an empty folder reaches the others when there is a file in it.
+- Guests cannot open a terminal, run Gradle or tests, use Claude Code, Codex or Antigravity, or see other files.
 - Guests can use the **Claude chat** and **Gemini** tabs of the AI pane, each with a chat of their own. These use the account that is connected on your
   computer, so what they ask counts for you; switch it off under the code in the settings. Before an AI changes a file that somebody else has
   open or marked as **I'm working on this file**, that person is asked. A guest's AI sees only the files that the guest sees.

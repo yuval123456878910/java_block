@@ -142,6 +142,7 @@ def test_the_host_is_asked_about_an_ai_of_a_guest(two, tmp_path):
     assert q["who"] == "Codex of Noa" and "+// codex" in q["diff"] and (two.there / TELEOP).read_text() == text
     two.host.api_answer_ask(q["id"], False)
     until(lambda: (two.here / TELEOP).read_text() == text)
+    until(lambda: two.me.joined.notes)   # comes just after the file is back
     assert (two.there / TELEOP).read_text() == text and "Dana did not allow" in two.me.joined.notes[0] and text + "// codex\n" in backups(tmp_path)
     (two.here / TELEOP).write_text(text + "// again\n")
     two.host.api_answer_ask(until(look)[0]["id"], True)

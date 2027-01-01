@@ -314,3 +314,122 @@ def rename_class(files, name, new):
             raise RenameError(f"{path.rsplit('/', 1)[-1]} uses this class and has an error on line {errors[0]['line']}. Fix it first.")
         out[path] = _replace(files[path], hits, new)
     return out, home if top else None
+
+
+def _splice(text, edits):
+    """edits: [(from byte, to byte, new text)]"""
+    data = text.encode()
+    for start, end, new in sorted(edits, reverse=True):
+        data = data[:start] + new.encode() + data[end:]
+    return data.decode()
+
+
+def move(files, moved, others=()):
+    """Gives files another package, and keeps every use of their classes working with the imports that it needs.
+
+    files: {path: text} of the whole project. moved: {path: new package}. others: (package, class) of classes that are made while compiling.
+    Returns {path: new text} for the files that change.
+    """
+    trees = {p: parse(t).root_node for p, t in files.items()}
+    packages = {p: _package(root) for p, root in trees.items()}
+    homes = {x: x[0] for x in others}   # (package, class) -> its package after the move
+    for p, root in trees.items():
+        for x in root.children:
+            if x.type in _TYPES:
+                homes[packages[p], _t(x.child_by_field_name("name"))] = moved.get(p, packages[p])
+
+    def now(full):
+        """The new name of old.package.Class and what is in it, or None if it stays."""
+        parts = full.split(".")
+        for i in range(len(parts)):
+            key = ".".join(parts[:i]), parts[i]
+            if i and homes.get(key, key[0]) != key[0]:
+                return ".".join(filter(None, [homes[key], *parts[i:]])), homes[key]
+        return None
+
+    out = {}
+    for path, root in trees.items():
+        old, new = packages[path], moved.get(path, packages[path])
+        short, name = path.rsplit("/", 1)[-1], lambda n: re.sub(r"\s", "", _t(n))
+        edits, imported, stars, used, own, needs = [], set(), {}, set(), set(), set()   # stars: package -> what it is called now
+
+        imports = [c for c in root.children if c.type == "import_declaration"]
+
+        def importable(package, cls):
+            if not package:
+                raise RenameError(f"{short} uses “{cls}”, which would be in no folder (package). Java cannot use such a class from another folder. Move “{cls}” to a folder as well.")
+
+        todo = [root]
+        while todo:
+            n = todo.pop()
+            if n.type == "package_declaration":
+                continue
+            if n.type == "import_declaration":
+                what = next(c for c in n.named_children if c.type in ("scoped_identifier", "identifier"))
+                kinds, full, to = [c.type for c in n.children], name(what), now(name(what))
+                if to and not new and "." not in to[0] and len(kinds) == 3:   # both without a package now: no import needed, nor possible
+                    edits.append((n.start_byte, n.end_byte + len(re.match(rb"\s*" if len(imports) == 1 else rb"\n?", files[path].encode()[n.end_byte:])[0]), ""))
+                elif to:
+                    importable(to[1], full.rsplit(".", 1)[-1])
+                    edits.append((what.start_byte, what.end_byte, to[0]))
+                if "asterisk" in kinds and "static" not in kinds:
+                    stars[full] = full
+                    left = {v for k, v in homes.items() if k[0] == full}
+                    if left and full not in left:   # nothing is there any more, and Java refuses to import that
+                        stars[full] = min(left)
+                        importable(min(left), full + ".*")
+                        edits.append((what.start_byte, what.end_byte, min(left)))
+                elif "static" not in kinds:
+                    imported.add(full.rsplit(".", 1)[-1])
+                continue
+            if n.type in ("scoped_type_identifier", "scoped_identifier", "field_access"):   # written with its package
+                full = name(n)
+                to = now(full) if re.fullmatch(r"[\w$.]+", full) else None
+                if to and full.count(".") == _class_at(full, homes):
+                    importable(to[1], full.rsplit(".", 1)[-1])
+                    edits.append((n.start_byte, n.end_byte, to[0]))
+                    continue
+            if n.type in _TYPES:
+                own.add(_t(n.child_by_field_name("name")))
+            if n.type == "type_identifier":
+                if n.parent.type != "scoped_type_identifier" or n.parent.children[0].id == n.id:
+                    used.add(_t(n))
+            elif n.type == "identifier" and (n.parent.type in ("annotation", "marker_annotation") or _is_variable(n) and _resolve(n)[1] is None):
+                used.add(_t(n))
+            todo += n.children
+
+        for x in sorted(used - imported - own):
+            source = next((s for s in (old, *stars) if (s, x) in homes), None)
+            if source is None:
+                continue
+            to = homes[source, x]
+            if to != new and (source == old or to != stars[source]):
+                importable(to, x)
+                needs.add(f"import {to}.{x};")
+
+        head = next((c for c in root.children if c.type == "package_declaration"), None)
+        needs = "\n".join(sorted(needs))
+        if imports and needs:
+            edits.append((imports[0].start_byte, imports[0].start_byte, needs + "\n"))
+            needs = ""
+        if new != old or needs:
+            if head:
+                end = head.end_byte
+                if not new:   # the empty lines below it go too
+                    end += len(re.match(rb"\s*", files[path].encode()[end:])[0])
+                edits.append((head.start_byte, end, "\n\n".join(filter(None, [f"package {new};" if new else "", needs])) + ("\n\n" if needs and not new else "")))
+            else:
+                edits.append((0, 0, "\n\n".join(filter(None, [f"package {new};" if new else "", needs])) + "\n\n"))
+        if not edits:
+            continue
+        errors = syntax_errors(root)
+        if errors:
+            raise RenameError(f"{short} has an error on line {errors[0]['line']}. Fix it first.")
+        out[path] = _splice(files[path], edits)
+    return out
+
+
+def _class_at(full, homes):
+    """Which part of old.package.Class.field is the class: 2 in this case."""
+    parts = full.split(".")
+    return next((i for i in range(1, len(parts)) if (".".join(parts[:i]), parts[i]) in homes), -1)

@@ -13,6 +13,7 @@ const S_ = {
   tab: 'ftc',
   busy: Promise.resolve(),
   ticks: 0,
+  gone: 0,           // how often the open file was not there any more
   work: 0,           // conversions that are under way
 };
 let ws, cm;
@@ -305,6 +306,7 @@ function saveNow() {
     if (!path || text === S_.saved) return showSaved();
     const got = await api('write', {path, text, stamp: S_.stamp});
     if (path !== S_.path) return;
+    if (got.moved) { follow(got.moved); return save(); }
     if (got.conflict) return conflict(path, text);
     if (got.mine && got.text !== text) {   // somebody else changed other lines: the file now has both
       S_.stamp = got.mine;
@@ -316,6 +318,15 @@ function saveNow() {
     S_.saved = text;
     showSaved();
   });
+}
+
+/** Somebody else renamed or moved the open file. What is typed here goes on in the file with the new name. */
+function follow(path) {
+  S_.path = path;
+  nameFile(path);
+  lookForFiles().catch(() => {});
+  drawTree();
+  status(`Somebody else renamed or moved this file. It is now ${path.split('/').pop()}`);
 }
 
 /** Nothing is being typed, dragged or converted, so new text may come in. */
@@ -385,12 +396,16 @@ function takeFile(path, got, keepView) {
   else if (!keepView) { S_.loading = true; ws.clear(); ws.clearUndo(); setTimeout(() => { S_.loading = false; }); }
   Hw.touched = new Set(ws.getAllBlocks(false).filter((b) => b.type === 'ftc_hw_set').map((b) => b.id));   // declared with the next change, if need be
   showErrors(got.errors, !got.block);
-  $('#java-title').textContent = path.split('/').pop();
-  $('#st-file').textContent = path;
-  document.title = path.split('/').pop() + ' - FTC Blocks';
+  nameFile(path);
   showSaved();
   drawTree();
   status('Ready');
+}
+
+function nameFile(path) {
+  $('#java-title').textContent = path.split('/').pop();
+  $('#st-file').textContent = path;
+  document.title = path.split('/').pop() + ' - FTC Blocks';
 }
 
 /** Notices when Android Studio or git changes the open file. */
@@ -406,7 +421,7 @@ async function watch() {
 async function lookForFiles() {
   const p = S_.project;
   if (!p) return;
-  const got = await api('refresh'), list = (x) => [...x.java, ...x.configs].join('\n');
+  const got = await api('refresh'), list = (x) => [...x.java, ...x.configs, ...x.folders].join('\n');
   if (p !== S_.project || list(got) === list(p)) return;
   S_.project = got;
   drawTree();
@@ -416,7 +431,17 @@ async function lookAtDisk(who = 'another program') {
   if (S_.path && !document.hidden && !$('.shade')) {
     await queue(async () => {
       const path = S_.path;
-      const {stamp, held} = await api('stamp', {path});
+      const {stamp, held, moved} = await api('stamp', {path});
+      if (path !== S_.path) return;
+      if (moved) return follow(moved);
+      S_.gone = stamp || cm.getValue() !== S_.saved || !calm() ? 0 : S_.gone + 1;
+      if (S_.gone > 1) {   // twice, because some programs replace a file by deleting it first
+        closeFile();
+        noFile();
+        await lookForFiles();
+        drawTree();
+        return status(`${path.split('/').pop()} was deleted${GUEST || Share.on ? ' by somebody else' : ''}. File > Older versions brings it back`);
+      }
       if (held || path !== S_.path || !stamp || stamp === S_.stamp || fromBlocks.pending() || fromText.pending()) return;
       const text = cm.getValue();
       if (text === S_.saved) {
@@ -432,7 +457,7 @@ async function lookAtDisk(who = 'another program') {
 
 const Folders = {closed: new Set(), root: null, shown: null};   // folders the user folded
 
-/** Project files as nested folders: {dirs: Map(name -> folder), files: [path]} */
+/** Project files as nested folders: {dirs: Map(name -> folder), files: [path]}. A path that ends with / is a folder. */
 function folderTree(paths) {
   const root = {dirs: new Map(), files: []};
   for (const path of paths) {
@@ -442,7 +467,7 @@ function folderTree(paths) {
       if (!at.dirs.has(dir)) at.dirs.set(dir, {dirs: new Map(), files: []});
       at = at.dirs.get(dir);
     }
-    at.files.push(path);
+    if (!path.endsWith('/')) at.files.push(path);
   }
   return root;
 }
@@ -460,11 +485,13 @@ function drawTree() {
   }
   const byName = (x, y) => x.localeCompare(y, undefined, {sensitivity: 'base', numeric: true});
   const mark = (path) => { const m = Share.marked(path); return m ? el('span', {className: 'work', title: m[1]}, m[0] + ' ') : ''; };
+  const more = (name, open) => el('button', {type: 'button', className: 'del more', title: 'More', 'aria-label': `More for ${name}`, 'aria-haspopup': 'menu', onclick: open}, '⋯');
   const file = (path) => el('li', {}, el('button', {
     className: path.endsWith('.xml') ? 'xml' : '', title: path, 'data-path': path, 'aria-current': String(path === current),
     onclick: () => guard(() => (path.endsWith('.xml') ? openConfig : openFile)(path)),
     onkeydown: (e) => { if (e.key === 'Delete') guard(() => deleteFile(path)); if (e.key === 'F2') { e.stopPropagation(); guard(() => renameFile(path)); } },
   }, mark(path), path.split('/').pop()),
+  more(path.split('/').pop(), (e) => fileMenu(e, path)),
   el('button', {className: 'del', title: 'Delete', 'aria-label': `Delete ${path.split('/').pop()}`, onclick: () => guard(() => deleteFile(path))}, '✕'));
   const inside = (node, path) => el('ul', {},
     [...node.dirs].sort(([x], [y]) => byName(x, y)).map(([name, sub]) => folder(name, sub, path ? path + '/' + name : name)),
@@ -480,9 +507,9 @@ function drawTree() {
     return el('li', {}, el('details', {
       open: !Folders.closed.has(path),
       ontoggle: (e) => { Folders.closed[e.target.open ? 'delete' : 'add'](path); },
-    }, el('summary', {title: path || p.root, 'data-dir': path}, label.replaceAll('/', '/\u200b')), inside(node, path)));
+    }, el('summary', {title: path || p.root, 'data-dir': path}, label.replaceAll('/', '/\u200b'), more(label, (e) => folderMenu(e, path))), inside(node, path)));
   };
-  box.replaceChildren(el('ul', {className: 'folder-tree'}, folder(p.name, folderTree([...p.java, ...p.configs]), '')));
+  box.replaceChildren(el('ul', {className: 'folder-tree'}, folder(p.name, folderTree([...p.java, ...p.configs, ...p.folders.map((d) => d + '/')]), '')));
   box.scrollTop = top;
 }
 
@@ -517,6 +544,13 @@ function closeFile() {
   showSaved();
 }
 
+/** What the window shows when no file is open. */
+function noFile() {
+  document.title = S_.project.name + ' - FTC Blocks';
+  $('#st-file').textContent = S_.project.root;
+  drawWelcome();
+}
+
 async function deleteFile(path) {
   needProject();
   if (!path) throw new Error('Open the file you want to delete first.');
@@ -531,11 +565,7 @@ async function deleteFile(path) {
   });
   S_.project = got.project;
   Env.hardware = got.hardware;
-  if (!S_.path) {
-    document.title = S_.project.name + ' - FTC Blocks';
-    $('#st-file').textContent = S_.project.root;
-    drawWelcome();
-  }
+  if (!S_.path) noFile();
   if (config) {
     await refreshBlocks();
     checkBlocks();
@@ -627,7 +657,7 @@ async function newFile(kind, pkg0) {
   const config = kind === 'config';
   const type = el('select', {}, Object.entries(S_.project.kinds).map(([k, v]) => el('option', {value: k}, v)));
   const name = el('input', {type: 'text', spellcheck: false, value: config ? 'robot' : S_.project.regular ? 'MyClass' : 'MyOpMode'});
-  const pkg = el('input', {type: 'text', spellcheck: false, list: 'packages', value: pkg0 ?? (S_.project.regular ? '' : 'org.firstinspires.ftc.teamcode')});
+  const pkg = el('input', {type: 'text', spellcheck: false, list: 'packages', value: pkg0 ?? newPackage()});
   const error = el('p', {className: 'bad wide', hidden: true});
   const got = await dialog(config ? 'New robot configuration' : 'New Java file', el('div', {className: 'form'},
     config ? null : [el('label', {}, 'Kind'), type],
@@ -746,7 +776,7 @@ function drawWelcome() {
     el('h1', {}, p ? p.name : 'Program with blocks and Java'),
     el('p', {}, p ? 'Choose a file on the left, or start a new one.' : 'For an FTC robot, open the FtcRobotController folder you use in Android Studio. For regular Java, without a robot, make a new Java project or open a folder with Java files. Everything you build with blocks is written to your Java files as you go.'),
     el('div', {className: 'links'}, p
-      ? [el('button', {onclick: () => run('new')}, 'New Java file…'), el('button', {className: 'ftc', onclick: () => run('newConfig')}, 'New robot configuration…')]
+      ? [el('button', {onclick: () => run('new')}, 'New Java file…'), el('button', {onclick: () => run('newFolder')}, 'New folder…'), el('button', {className: 'ftc', onclick: () => run('newConfig')}, 'New robot configuration…')]
       : [el('button', {onclick: () => run('open')}, 'Open project…'), el('button', {onclick: () => run('newJava')}, 'New Java project (no robot)…'), el('button', {onclick: () => run('joinFriend')}, 'Join a friend’s project…'), el('button', {onclick: () => run('joinProject')}, 'Join with my own AI…'), el('button', {onclick: () => run('firstLesson')}, 'New here? Make your first TeleOp'), el('button', {onclick: () => run('update')}, 'Update FTC Blocks…')]),
     !p && S_.info.recent.length ? el('div', {className: 'recent'}, el('h2', {}, 'Recent projects'),
       S_.info.recent.map((r) => el('button', {onclick: () => guard(() => openProject(r))}, r))) : null].filter(Boolean));
@@ -781,6 +811,10 @@ const COMMANDS = {
   runProgram: () => Tools.run(),
   new: () => newFile('java'),
   newConfig: () => newFile('config'),
+  newFolder: () => newFolder(),
+  renameFile: () => renameFile(shownFile()),
+  copyFile: () => copyFile(shownFile()),
+  moveFile: () => moveFile(shownFile()),
   findConfigs: findConfigs,
   working: () => Share.toggleWork($('#view-config').hidden ? S_.path : null),
   save: async () => { await settle(); status('Saved'); },

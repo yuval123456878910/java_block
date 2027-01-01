@@ -53,6 +53,7 @@ class App:
         self.asks = asks.Asks(lambda: [self.host, *(list(self.shared.guests.values()) if self.shared else [])])
         self.allowed = {}   # file -> until when a change by Claude Code is expected, because it was allowed
         self.address, self.hook = None, secrets.token_urlsafe(24)   # for ask_edit.py; this key opens nothing else
+        self.moved = {}     # old path -> new path, so that others who have the file open can follow it
         self.texts = OrderedDict()   # (file, stamp) -> text: the versions that people's changes started from
 
     # ---- looks
@@ -155,6 +156,7 @@ class App:
         self.chats.clear()
         self.api_term_close()
         self.texts.clear()
+        self.moved.clear()
         for x in self.asks.everybody():
             x["working"].clear()
             share.stop_chats(x)
@@ -291,6 +293,7 @@ class App:
         if text is None:
             if stamp:
                 p.delete(path)
+                p.tidy(p.root / path)
                 self._move_marks({path: None})
             return dict(conflict=False, stamp=None)
         if path.endswith(".xml"):
@@ -345,12 +348,26 @@ class App:
 
     def _move_marks(self, moved):
         """moved: {old path: new path, or None when the file was deleted}"""
+        for old, new in moved.items():
+            if new and new != old:
+                self.moved[old] = new
+                for (path, st), text in list(self.texts.items()):
+                    if path == old:
+                        self._remember(new, st, text)
         for x in self.asks.everybody():
             for old, new in moved.items():
                 if old in x["working"]:
                     x["working"].discard(old)
                     x["working"].update([new] if new else [])
         self._save_marks()
+
+    def _followed(self, path):
+        """Where a file is now that was renamed or moved, or None."""
+        seen = set()
+        while path in self.moved and path not in seen and not self.project.stamp(path):
+            seen.add(path)
+            path = self.moved[path]
+        return path if seen and self.project.stamp(path) else None
 
     def _watch_marks(self):
         """Keeps the last text of the marked files, and sees when one was changed."""
@@ -703,6 +720,9 @@ class App:
     def api_write(self, path, text, stamp):
         if path in self._need().known and stamp != "force":
             self._notice(path)
+        to = self._followed(path) if stamp != "force" else None
+        if to:
+            return dict(stamp=None, conflict=False, moved=to)
         st = self.project.write(path, text, stamp)
         if st is None and (self.shared or self.joined or self.asks.held(path)):
             both = self._together(path, text, stamp)
@@ -743,6 +763,33 @@ class App:
         self._move_marks(moved)
         return dict(project=p.info(), moved=moved, message=f"Renamed to {next(iter(moved.values()), path).rsplit('/', 1)[-1]}")
 
+    def api_move_file(self, path, package):
+        p = self._need()
+        moved = p.move_file(path, package)
+        p.known.clear()
+        self._move_marks(moved)
+        return dict(project=p.info(), moved=moved, message=f"Moved {path.rsplit('/', 1)[-1]} to {package or 'the folder at the top'}")
+
+    def api_new_folder(self, package):
+        p = self._need()
+        path = p.new_folder(package)
+        return dict(project=p.info(), path=path, message=f"Made the folder {path.rsplit('/', 1)[-1]}")
+
+    def api_rename_folder(self, path, new):
+        p = self._need()
+        moved = p.rename_folder(path, new)
+        p.known.clear()
+        self._move_marks(moved)
+        return dict(project=p.info(), moved=moved, message=f"Renamed the folder to {new}")
+
+    def api_delete_folder(self, path):
+        p = self._need()
+        deleted, gone = p.delete_folder(path)
+        self._move_marks(dict.fromkeys(deleted))
+        name = path.rsplit("/", 1)[-1]
+        return dict(project=p.info(), hardware=p.hardware(), deleted=deleted,
+                    message=f"Deleted the folder {name}" if gone else f"Deleted the Java in {name}. The folder has other files, so it stays")
+
     def api_copy_file(self, path, new):
         p = self._need()
         rel = p.copy_file(path, new)
@@ -751,7 +798,7 @@ class App:
     def api_stamp(self, path):
         if path in self._need().known:
             self._notice(path)
-        return dict(stamp=self.project.stamp(path), held=bool(self.asks.held(path)))
+        return dict(stamp=self.project.stamp(path), moved=self._followed(path), held=bool(self.asks.held(path)))
 
     def api_create(self, kind, name, package=""):
         path = self._need().create(kind, name, package)
